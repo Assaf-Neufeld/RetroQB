@@ -59,6 +59,13 @@ internal static class TimedLayoutCapture
                 game.FullMatch.Update(0, new(Browser: new(Close: true)));
                 game.FullMatch.Update(0, new(Pause: true)); Capture("pause");
                 game.FullMatch.Update(0, new(Pause: true));
+                game.FullMatch.Update(20); Capture("delay-of-game");
+                Scrimmage(start: new(6, 3, 10));
+                game.FullMatch!.Update(20); Capture("delay-of-game-half-distance");
+                Scrimmage();
+                game.FullMatch!.Update(0, new(Browser: new(Toggle: true)));
+                game.FullMatch.Update(20); Capture("delay-of-game-playbook");
+                Scrimmage();
                 game.FullMatch.Update(15); Capture("offense-low-play-clock");
                 game.FullMatch.Update(0, new(Ready: true)); game.FullMatch.Update(.5f); Capture("offense-live");
                 Scrimmage(seconds: 10); game.FullMatch!.Update(0, new(Ready: true));

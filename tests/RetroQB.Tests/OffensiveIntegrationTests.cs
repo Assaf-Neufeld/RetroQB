@@ -82,7 +82,7 @@ public sealed class OffensiveIntegrationTests
         var s = new FullMatchSession(new ScriptedInput(), 101, new(user, opponent, user.Id, quarterSeconds: .1),
             favorites: new(PlaybookBuilder.BuildCatalog(), Settings()));
         s.Drive.Snap(); s.Drive.ResolveSpecial(PlayEndReason.Tackle, 21);
-        s.Update(1.3f, new(Ready: true)); Assert.Equal(ClockStopReason.Running, s.Clock.StopReason);
+        Assert.True(s.Drive.Continue()); Assert.Equal(ClockStopReason.Running, s.Clock.StopReason);
         s.Update(.11f, new(Browser: new(Toggle: true), Ready: true));
         Assert.False(s.Browser.IsOpen); Assert.False(s.Drive.Live);
         Assert.Single(s.Match.History); Assert.Equal(2, s.Clock.Quarter);

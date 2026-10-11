@@ -29,6 +29,79 @@ public sealed class FullMatchTests
     private static void Continue(FullMatchSession s) => s.Update(1.3f, new(Ready: true));
 
     [Theory]
+    [InlineData(20, 5, false)]
+    [InlineData(6, 3, false)]
+    [InlineData(20, 5, true)]
+    public void DelayPenaltyWaitsForAcknowledgementWithoutConsumingClocksOrSnapping(float spot, float loss, bool browsing)
+    {
+        var s = New(new(spot, 3, 10));
+        if (browsing) s.Update(0, new(Browser: new(Toggle: true)));
+        s.Update(20, new(Ready: true));
+        Assert.Equal(loss, s.DelayPenaltyYards);
+        Assert.Equal(browsing, s.Browser.IsOpen);
+        Assert.Equal(new DriveStart(spot - loss, 3, 10 + loss), s.Match.Series);
+        Assert.Equal(20, s.Clock.PlaySeconds);
+        Assert.False(s.Drive.Live);
+
+        var clock = s.Clock.Snapshot();
+        s.Update(60, new(Timeout: true, Kick: true, Call: 1));
+        Assert.Equal(clock, s.Clock.Snapshot());
+        Assert.Equal(loss, s.DelayPenaltyYards);
+        Assert.Empty(s.Match.History);
+        Assert.False(s.SelectAction(MatchAction.Kneel));
+
+        s.Update(10, new(Ready: true));
+        Assert.Null(s.DelayPenaltyYards);
+        Assert.Equal(clock, s.Clock.Snapshot());
+        Assert.False(s.Drive.Live);
+        if (browsing) s.Update(0, new(Browser: new(Close: true)));
+        s.Update(0, new(Ready: true));
+        Assert.True(s.Drive.Live);
+        Assert.Equal(spot - loss, s.Match.ActivePlay!.Series.OwnYardLine);
+    }
+
+    [Fact]
+    public void RestartClearsPendingPenaltyWindow()
+    {
+        var s = New();
+        s.Update(20);
+        Assert.NotNull(s.DelayPenaltyYards);
+        s.Restart();
+        Assert.Null(s.DelayPenaltyYards);
+        Assert.Equal(new DriveStart(), s.Match.Series);
+    }
+
+    [Theory]
+    [InlineData(PlayEndReason.Tackle)]
+    [InlineData(PlayEndReason.Touchdown)]
+    public void HalftimeOnRunningResultShowsBeforeSameFrameReadyCanContinue(PlayEndReason reason)
+    {
+        var u = TeamCatalog.Get("ballers"); var o = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var s = new FullMatchSession(new ScriptedInput(), 101, new(u, o, u.Id,
+            quarterSeconds: .5, regulationPeriods: 2, specialTeams: false));
+        if (reason == PlayEndReason.Touchdown)
+        {
+            Assert.NotNull(s.Timed.Advance(0, "fixture"));
+            s.Timed.Advance(.5);
+            s.Drive.ResolveSpecial(reason, 100);
+        }
+        else
+        {
+            End(s, reason, 21);
+            s.Update(.75f, new(Ready: true));
+        }
+        Assert.True(s.IsHalftime);
+        Assert.Equal(o.Id, s.Match.PossessionId);
+        var clock = s.Clock.Snapshot();
+        s.Update(10);
+        Assert.True(s.IsHalftime);
+        Assert.Equal(clock, s.Clock.Snapshot());
+        s.Update(0, new(Ready: true));
+        Assert.False(s.IsHalftime);
+        Assert.Equal(ClockPhase.PreSnap, s.Clock.Phase);
+    }
+
+    [Theory]
     [InlineData(PlayEndReason.Tackle, false, false)]
     [InlineData(PlayEndReason.Tackle, false, true)]
     [InlineData(PlayEndReason.Sack, false, false)]

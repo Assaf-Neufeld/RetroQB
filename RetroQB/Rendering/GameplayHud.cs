@@ -118,6 +118,7 @@ internal static class MatchHudPresentation
         if ((session.Clock.Suspension & ClockSuspension.FocusLoss) != 0) return "PAUSED | WINDOW INACTIVE";
         if (session.Clock.Suspension != ClockSuspension.None) return "PAUSED";
         if (session.Status != "") return session.Status;
+        if (session.DelayPenaltyYards != null) return "DELAY OF GAME | PENALTY";
         if (session.Drive.LastResult != null) return "PLAY RESULT";
         if (session.SpecialTeams is { } special) return (special.IsKickoff ? "KICKOFF | " : "PUNT | ") + special.Phase.ToString().ToUpperInvariant();
         if (session.Kick is { } kick) return "FIELD GOAL | " + kick.Phase.ToString().ToUpperInvariant();

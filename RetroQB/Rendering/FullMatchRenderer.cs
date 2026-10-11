@@ -93,10 +93,11 @@ public sealed class FullMatchRenderer
         else if (stageVictory)
             new BannerRenderer().DrawStageCompleteBanner(m.User.Score, m.Opponent.Score, season!.Stage,
                 m.User.Stats, season.PreviewResult(), season.Leaderboard);
-        else if (frame == null && d.LastResult?.DriveEnded == true && !session.ShowStatistics) DrawDriveSummary(session);
+        else if (frame == null && d.LastResult?.DriveEnded == true && !session.ShowStatistics && !session.IsHalftime) DrawDriveSummary(session);
         if (season?.Pregame == true || season?.Complete == true) DrawSeason(season, returnToMenu);
         if (session.ShowStatistics) DrawStatistics(session, season);
         else if (session.Browser.IsOpen && frame == null) PlaybookBrowserRenderer.Draw(session.Browser, d.Plays.SelectedPlay);
+        if (frame == null && !session.ShowStatistics && (session.IsHalftime || session.DelayPenaltyYards != null)) DrawMatchNotice(session);
         if (!session.ShowStatistics && (c.Suspension & (ClockSuspension.Pause | ClockSuspension.FocusLoss)) != 0)
         {
             var pause = OverlayChromeRenderer.DrawWindowCentered(460, 190, Palette.PanelLine, OverlayVariant.Modal, 40, 40);
@@ -114,6 +115,37 @@ public sealed class FullMatchRenderer
 
     internal static string SidebarControls(FullMatchSession session, bool defending)
         => MatchPlayPanelRenderer.Controls(session, defending);
+
+    private static void DrawMatchNotice(FullMatchSession session)
+    {
+        bool halftime = session.IsHalftime;
+        Color accent = halftime ? Palette.Cyan : Palette.Gold;
+        var panel = OverlayChromeRenderer.DrawWindowCentered(620, 340, accent, OverlayVariant.Modal, 40, 40);
+        var text = new HudContent(new(panel.X + 10, panel.Y, panel.Width - 20, panel.Height), HudLayout.Current,
+            bottom: panel.Y + panel.Height - 64);
+        text.Y = panel.Y + 28;
+        text.Line(halftime ? "HALFTIME" : "DELAY OF GAME", accent, 32);
+        text.Y += 12;
+        if (halftime)
+        {
+            text.Wrapped($"{session.Match.User.Definition.Name}: {session.Match.User.Score}", size: 22, maxLines: 2);
+            text.Wrapped($"{session.Match.Opponent.Definition.Name}: {session.Match.Opponent.Score}", size: 22, maxLines: 2);
+            text.Y += 10;
+            text.Wrapped($"{session.Match.Team(session.Match.SecondHalfReceiverId).Definition.Name} receives to start the second half.", size: 18);
+        }
+        else
+        {
+            float yards = session.DelayPenaltyYards!.Value;
+            text.Line(yards < 5 ? "HALF THE DISTANCE TO THE GOAL" : "5 YARD PENALTY", Palette.Gold, 24);
+            text.Wrapped($"{session.Match.Offense.Definition.Name} let the play clock expire.", size: 20);
+            text.Wrapped($"Ball moved back {yards:0.##} yards. Repeat down {session.Match.Series.Down}.", size: 20);
+            text.Line($"{session.Match.Series.Distance:0.##} yards to go.", Palette.White, 20);
+        }
+        text.Y = panel.Y + panel.Height - 48;
+        // Use the full panel bounds for the persistent acknowledgement prompt.
+        GameplayHud.Text(halftime ? "Space: start second half" : "Space: acknowledge penalty", text.X, text.Y,
+            text.Width, 20, accent);
+    }
 
     private static void DrawDriveSummary(FullMatchSession session)
     {

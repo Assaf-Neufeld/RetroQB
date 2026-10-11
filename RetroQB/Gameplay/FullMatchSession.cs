@@ -31,6 +31,9 @@ public sealed class FullMatchSession
     public bool ShowStatistics => (Clock.Suspension & ClockSuspension.Statistics) != 0;
     public int SummaryOffset { get; private set; }
     public double PresentationSeconds => _presentation;
+    public bool IsHalftime => !Clock.IsOvertime && Clock.Phase == ClockPhase.PeriodBreak
+        && Clock.Quarter == Clock.HalftimePeriod;
+    public float? DelayPenaltyYards { get; private set; }
     public string Status => Timed.Finished ? $"FINAL: {Match.Team(Timed.WinnerId!).Definition.Name} wins"
         : Clock.IsOvertime ? $"OT {Timed.OvertimePair} | attempt {Timed.OvertimeAttempt}/2"
         : Clock.Phase == ClockPhase.PeriodBreak ? Clock.Quarter == Clock.HalftimePeriod ? "HALFTIME" : Clock.PeriodLabel : "";
@@ -50,7 +53,7 @@ public sealed class FullMatchSession
     private void Prepare()
     {
         Browser.Close();
-        _presentation = _actionSeconds = 0; Kick = null; SpecialTeams = null;
+        _presentation = _actionSeconds = 0; Kick = null; SpecialTeams = null; DelayPenaltyYards = null;
         if (Timed.KickoffReceiverId != null && Clock.Phase == ClockPhase.PreSnap)
         {
             Timed.PrepareKickoff(); Drive.PrepareSpecialTeams(); Action = MatchAction.Kickoff;
@@ -64,7 +67,7 @@ public sealed class FullMatchSession
 
     public bool SelectAction(MatchAction action)
     {
-        if (Action == MatchAction.Kickoff || HumanOnDefense || Drive.Live || Drive.LastResult != null || Clock.Phase != ClockPhase.PreSnap) return false;
+        if (DelayPenaltyYards != null || Action == MatchAction.Kickoff || HumanOnDefense || Drive.Live || Drive.LastResult != null || Clock.Phase != ClockPhase.PreSnap) return false;
         if (action == MatchAction.Punt && (Clock.IsOvertime || Match.Series.Down != 4)) return false;
         if (action == MatchAction.FieldGoal && FieldGoalAttempt.DistanceFrom(Drive.Plays.LineOfScrimmage) > FieldGoalAttempt.MaxDistance) return false;
         if (action == MatchAction.Kickoff) return false;
@@ -84,7 +87,7 @@ public sealed class FullMatchSession
         if (!float.IsFinite(dt) || dt < 0) throw new ArgumentOutOfRangeException(nameof(dt));
         input ??= new();
         if (input.Restart) { Restart(); return; }
-        bool browsing = !HumanOnDefense && !Drive.Live && Drive.LastResult == null && Action == MatchAction.Scrimmage
+        bool browsing = DelayPenaltyYards == null && !HumanOnDefense && !Drive.Live && Drive.LastResult == null && Action == MatchAction.Scrimmage
             && Clock.Phase == ClockPhase.PreSnap && (Browser.IsOpen || input.Browser?.Toggle == true);
         if (browsing) input = input with { Call = null, Run = null, Ready = false, Kick = false, Punt = false,
             Kneel = false, Flip = false, Timeout = false, Replay = false, Statistics = false, SummaryScroll = 0,
@@ -117,6 +120,12 @@ public sealed class FullMatchSession
             return;
         }
         if (Clock.Suspension != ClockSuspension.None || Timed.Finished) return;
+        if (DelayPenaltyYards != null)
+        {
+            // Acknowledging the penalty cannot also snap; the reset play clock starts next update.
+            if (input.Ready) DelayPenaltyYards = null;
+            return;
+        }
         if (browsing)
         {
             if (MatchStrategy.DefensiveTimeout(Context())) Clock.TryTimeout(Match.Opponent.Definition.Id);
@@ -125,7 +134,7 @@ public sealed class FullMatchSession
             if (id != null) Drive.SelectOffenseById(id, Browser.Preview!.IsFlipped);
             float previewLos = Drive.Plays.LineOfScrimmage;
             int previewQuarter = Clock.Quarter;
-            Drive.AdvancePreSnap(dt); // Browsing consumes the normal play clock.
+            AdvancePreSnap(dt); // Browsing consumes the normal play clock.
             if (Drive.Live || HumanOnDefense || Clock.Quarter != previewQuarter || Clock.Phase != ClockPhase.PreSnap) Browser.Close();
             else if (Drive.Plays.LineOfScrimmage != previewLos) Browser.RebasePreview();
             return;
@@ -209,7 +218,8 @@ public sealed class FullMatchSession
         }
         int quarter = Clock.Quarter;
         double playSeconds = Clock.PlaySeconds;
-        Drive.AdvancePreSnap(dt);
+        AdvancePreSnap(dt);
+        if (DelayPenaltyYards != null) return;
         if (Clock.Quarter != quarter || Clock.Phase != ClockPhase.PreSnap || Clock.PlaySeconds > playSeconds) return;
         if (HumanOnDefense)
         {
@@ -233,6 +243,16 @@ public sealed class FullMatchSession
                 Kick.BeginCpuFlight(_cpuKickGood);
             }
             else Kick.PressSpace();
+        }
+    }
+
+    private void AdvancePreSnap(float dt)
+    {
+        var before = Match.Series;
+        Drive.AdvancePreSnap(dt);
+        if (Clock.StopReason == ClockStopReason.DelayOfGame && before != Match.Series)
+        {
+            DelayPenaltyYards = before.OwnYardLine - Match.Series.OwnYardLine;
         }
     }
 }

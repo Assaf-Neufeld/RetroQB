@@ -61,6 +61,8 @@ At a final result, Enter accepts the game and advances after a win. After a loss
 
 Pause, statistics, replay, and loss of window focus suspend play. Restart is disabled after the completed season is saved.
 
+Halftime displays a window with the score and second-half receiver. Delay of game displays the 5-yard penalty (half the distance near the goal line) and repeats the down. Press Space to continue from either window; the penalty window holds both clocks until acknowledged.
+
 In the offensive playbook, use Up/Down to browse, Page Up/Down to page, and Home/End to jump. T cycles pass/run, ] cycles formation, C cycles category, and D cycles concept. F shows favorites; G stars or unstars the previewed call. X flips the preview, Enter selects it, and L/Esc closes the browser. Backspace clears filters. Browsing keeps the normal play clock running; navigation does not snap or change the active call. The selected call appears in the usual 10-pass/10-run quick sheet.
 
 Favorites use permanent call IDs and are saved to `%LOCALAPPDATA%\RetroQB\playbook-favorites.json`. They survive matchup restart and relaunch. Missing calls are ignored, and unreadable preferences start an empty favorites list. If saving fails, the choice remains available for the current session.

@@ -139,6 +139,7 @@ internal static class MatchPlayPanelRenderer
         if (session.Replay.CurrentFrame != null) return "Space / F: return\nEsc: pause | Tab: statistics";
         const string common = "WASD/arrows: move | Shift: sprint\nEsc: pause\nTab: stats | F: replay | Z: restart";
         if (session.Timed.Finished) return (acceptResult ? "Enter: accept result\n" : "") + "Tab: stats | F: replay | Z: restart";
+        if (session.DelayPenaltyYards != null) return "Space: acknowledge penalty\nTab: statistics | Esc: pause\nZ: restart";
         if (session.Drive.LastResult != null || session.Clock.Phase == ClockPhase.PeriodBreak)
             return "Space: continue | F: replay\nTab: statistics | Esc: pause\nZ: restart";
         if (session.SpecialTeams is { } special)
