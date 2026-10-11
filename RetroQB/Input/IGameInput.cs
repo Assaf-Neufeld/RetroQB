@@ -8,6 +8,7 @@ public interface IGameInput : IPlayerMovementInput
     bool IsEscapePressed() => false;
     bool IsEnterPressed() => false;
     bool IsFlipPlayPressed() => false;
+    bool IsDefensiveFlipPressed() => IsFlipPlayPressed();
     bool IsSpacePressed() => false;
     bool IsFieldGoalPressed() => false;
     bool IsBackspacePressed() => false;

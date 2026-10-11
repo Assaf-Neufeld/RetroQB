@@ -81,7 +81,6 @@ internal static class MatchPlayPanelRenderer
                     content.Row(((i + 1) % 10).ToString(), drive.Calls[i].Name, selected == drive.Calls[i].Id, drive.SupportsDefense(drive.Calls[i].Id));
                 if (drive.Calls.Any(call => !drive.SupportsDefense(call.Id)))
                     content.Wrapped("Muted calls are unavailable. Select one to see why.", Palette.Muted, 2, layout.Hint);
-                if (drive.SelectionRejection is { } rejection) content.Wrapped(rejection, Palette.Orange, 3, layout.Hint);
             }
             else if (decision != null && (decision.Observation.ConfirmedCarrier && decision.Run != null || decision.Coverage != null))
             {
@@ -163,7 +162,14 @@ internal static class MatchPlayPanelRenderer
         if (session.Drive.Live) return (!defending && session.Action == MatchAction.Scrimmage
             && session.Drive.Plays.SelectedPlay.Family == PlayType.Pass ? "1-5: throw to receiver\n" : "") + common;
         if (session.Action == MatchAction.Kneel) return "Space: kneel\n1-9/0 or Q-P: cancel kneel\n" + common;
-        if (defending) return "1-9 / 0: switch defense\nQ/E: pressure | X: flip side\nH: personnel | J: front\nSpace: ready\n" + common;
+        if (defending)
+        {
+            var drive = session.Drive;
+            var plan = drive.CompiledPlan;
+            string selection = plan == null ? "" : $"Q: {drive.PersonnelSelection} ({plan.Package}) | W: {plan.Front}\nPressure: {plan.Pressure.Selection.Kind}" + (plan.Pressure.Selection.Kind == PressureKind.Base ? "\n" : $" / {plan.Pressure.Selection.Side}\n");
+            string feedback = drive.SelectionRejection is { } reason ? reason + "\n" : "";
+            return selection + feedback + "1-9 / 0: switch defense\nE: pressure | R: flip side\nQ: personnel | W: front\nSpace: ready\n" + common;
+        }
         return "Space: snap | X: flip\nL: playbook | K: field goal\nB: punt | V: kneel\n" + common;
     }
 }

@@ -94,7 +94,7 @@ internal static class FullMatchScenarioLauncher
                         // One input edge per frame, bounded substeps, no focus-loss catch-up.
                         var input = new MatchInput(Call: game.FullMatch!.HumanOnDefense ? keyboard.GetDefensivePlaySelection() : keyboard.GetPassPlaySelection(), Run: keyboard.GetRunPlaySelection(),
                             Ready: keyboard.IsSpacePressed(), Kick: keyboard.IsFieldGoalPressed(), Punt: keyboard.IsPuntPressed(),
-                            Kneel: keyboard.IsKneelPressed(), Flip: keyboard.IsFlipPlayPressed(), Timeout: keyboard.IsTimeoutPressed(),
+                            Kneel: keyboard.IsKneelPressed(), Flip: game.FullMatch!.HumanOnDefense ? keyboard.IsDefensiveFlipPressed() : keyboard.IsFlipPlayPressed(), Timeout: keyboard.IsTimeoutPressed(),
                             Pause: keyboard.IsEscapePressed(), Replay: keyboard.IsReplayPressed(), Restart: keyboard.IsRestartPressed(), Focused: Raylib.IsWindowFocused(),
                             Statistics: keyboard.IsStatisticsPressed(), SummaryScroll: keyboard.IsDriveSummaryScrollOlderPressed() ? 1 : keyboard.IsDriveSummaryScrollNewerPressed() ? -1 : 0,
                             DefensiveVariantStep: keyboard.GetDefensiveVariantStep(), DefensivePersonnel: keyboard.IsDefensivePersonnelPressed(), DefensiveFront: keyboard.IsDefensiveFrontPressed());

@@ -249,14 +249,28 @@ public sealed class DefensiveDrive
         catch (InvalidOperationException error) { SelectionRejection = error.Message; return false; }
     }
 
-    public bool FlipPressure() => CompiledPlan?.Pressure.Selection.Kind is not (null or PressureKind.Base)
-        && SelectPressure(CompiledPlan.Pressure.Selection.Flip());
+    public bool FlipPressure()
+    {
+        if (CompiledPlan == null || Live || LastResult != null || Complete || !HumanOnDefense) return false;
+        if (CompiledPlan.Pressure.Selection.Kind == PressureKind.Base)
+        {
+            SelectionRejection = "Four-man rush has no pressure side. Choose a pressure variant with E first.";
+            return false;
+        }
+        return SelectPressure(CompiledPlan.Pressure.Selection.Flip());
+    }
 
     public bool CyclePressure(int step)
     {
         if (CompiledPlan == null || Live || LastResult != null || Complete || !HumanOnDefense || step == 0) return false;
         var variants = PressureVariants.Available(CompiledPlan, Match.Defense.DefensiveAttributes);
-        if (variants.Count < 2) return false;
+        if (variants.Count < 2)
+        {
+            SelectionRejection = CompiledPlan.Front != DefensiveFront.Even
+                ? "Pressure variants require the Even front. Use W to select Even first."
+                : "This call has no other pressure variant. Choose Cover 1, Cover 3, or Edge Blitz first.";
+            return false;
+        }
         int current = variants.ToList().FindIndex(v => v == CompiledPlan.Pressure.Selection);
         return SelectPressure(variants[(Math.Max(0, current) + Math.Sign(step) + variants.Count) % variants.Count]);
     }

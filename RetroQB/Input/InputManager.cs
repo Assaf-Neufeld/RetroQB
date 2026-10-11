@@ -54,6 +54,7 @@ public sealed class InputManager : IGameInput
     public bool IsEscapePressed() => _pressed(KeyboardKey.Escape);
     public bool IsEnterPressed() => _pressed(KeyboardKey.Enter);
     public bool IsFlipPlayPressed() => _pressed(KeyboardKey.X);
+    public bool IsDefensiveFlipPressed() => _pressed(KeyboardKey.R);
     public bool IsSpacePressed() => _pressed(KeyboardKey.Space);
     public bool IsFieldGoalPressed() => _pressed(KeyboardKey.K);
     public bool IsBackspacePressed() => _pressed(KeyboardKey.Backspace);
@@ -64,9 +65,9 @@ public sealed class InputManager : IGameInput
     public bool IsKneelPressed() => _pressed(KeyboardKey.V);
     public bool IsStatisticsPressed() => _pressed(KeyboardKey.Tab);
     public int? GetDefensivePlaySelection() => GetPassPlaySelection();
-    public int GetDefensiveVariantStep() => _pressed(KeyboardKey.Q) ? -1 : _pressed(KeyboardKey.E) ? 1 : 0;
-    public bool IsDefensivePersonnelPressed() => _pressed(KeyboardKey.H);
-    public bool IsDefensiveFrontPressed() => _pressed(KeyboardKey.J);
+    public int GetDefensiveVariantStep() => _pressed(KeyboardKey.E) ? 1 : 0;
+    public bool IsDefensivePersonnelPressed() => _pressed(KeyboardKey.Q);
+    public bool IsDefensiveFrontPressed() => _pressed(KeyboardKey.W);
     public bool IsReplaySkipPressed() => _pressed(KeyboardKey.Space);
     public bool IsRestartPressed() => _pressed(KeyboardKey.Z);
     public bool IsLeaderboardPressed() => _pressed(KeyboardKey.L);

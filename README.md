@@ -30,7 +30,9 @@ On defense, choose one of ten coverage/pressure calls, including Cover 3 Match a
 
 Normal timed games now use the compiled defense engine. Man coverage assigns receivers by formation geometry; zones coordinate ownership and handoffs; match coverage follows observed releases. CPU calling considers down, distance, visible formation, game situation, team strengths, and bounded history from completed plays. Humans and the CPU execute the same defensive plans.
 
-H cycles Auto/Base/Nickel/Dime personnel and J cycles Even/Over/Under/Wide/Short Yardage fronts. Base keeps more linebackers; dime adds a sixth defensive back. Over/Under shift the interior gaps, Wide spreads the edge players, and Short Yardage compresses the front. Added and conditional pressure requires Even; unavailable combinations explain why before changing your selection.
+Q cycles Auto/Base/Nickel/Dime personnel and W cycles Even/Over/Under/Wide/Short Yardage fronts. Base keeps more linebackers; dime adds a sixth defensive back. Over/Under shift the interior gaps, Wide spreads the edge players, and Short Yardage compresses the front. Added and conditional pressure requires Even; unavailable combinations explain why before changing your selection.
+
+These adjustments apply before the snap. The controls panel shows both the personnel selection and the actual lineup: switching from Auto to Base may keep the same players when Auto already chose Base. E cycles valid pressure variants for the selected call; Cover 1, Cover 3, and Edge Blitz offer alternatives on the Even front. R flips the selected pressure side. A four-man rush has no side to flip, and unavailable pressure changes show an explanation in the controls panel.
 
 A completed drive shows its outcome, play count, yards, points, and next possession. Press Space to continue; F replays the last play and Tab opens statistics.
 
@@ -45,9 +47,9 @@ At a final result, Enter accepts the game and advances after a win. After a loss
 | Offensive run call before snap | Q W E R T Y U I O P |
 | Flip offensive call | X |
 | Open full offensive playbook before snap | L |
-| Flip defensive pressure before snap | X |
-| Cycle defensive pressure variant | Q / E |
-| Cycle defensive personnel / front before snap | H / J |
+| Flip defensive pressure before snap | R |
+| Cycle defensive pressure variant before snap | E |
+| Cycle defensive personnel / front before snap | Q / W |
 | Snap / ready / continue a drive or period summary | Space |
 | Throw to receiver during a live offensive pass | 1–5 |
 | Select field goal / punt / kneel | K / B / V |

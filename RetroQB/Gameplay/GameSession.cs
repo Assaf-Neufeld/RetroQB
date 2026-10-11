@@ -359,7 +359,7 @@ public sealed class GameSession : IDisposable
             TimedSeason?.EditName(_input.ReadTextInput(18), _input.IsBackspacePressed());
             var input = new MatchInput(Call: FullMatch.HumanOnDefense ? _input.GetDefensivePlaySelection() : _input.GetPassPlaySelection(), Run: _input.GetRunPlaySelection(),
                 Ready: _input.IsSpacePressed(), Kick: _input.IsFieldGoalPressed(), Punt: _input.IsPuntPressed(),
-                Kneel: _input.IsKneelPressed(), Flip: _input.IsFlipPlayPressed(), Timeout: _input.IsTimeoutPressed(),
+                Kneel: _input.IsKneelPressed(), Flip: FullMatch.HumanOnDefense ? _input.IsDefensiveFlipPressed() : _input.IsFlipPlayPressed(), Timeout: _input.IsTimeoutPressed(),
                 Pause: _input.IsEscapePressed(), Replay: _input.IsReplayPressed(), Restart: _input.IsRestartPressed(),
                 Statistics: _input.IsStatisticsPressed(), SummaryScroll: _input.IsDriveSummaryScrollOlderPressed() ? 1 : _input.IsDriveSummaryScrollNewerPressed() ? -1 : 0, Focused: focused,
                 DefensiveVariantStep: _input.GetDefensiveVariantStep(), DefensivePersonnel: _input.IsDefensivePersonnelPressed(), DefensiveFront: _input.IsDefensiveFrontPressed(),

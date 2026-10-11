@@ -95,7 +95,7 @@ internal static class DefenseScenarioLauncher
                         pending = new(keyboard.GetDefensivePlaySelection() ?? pending.Call,
                             pending.Ready || keyboard.IsSpacePressed(), pending.Timeout || keyboard.IsTimeoutPressed(),
                             pending.Pause || keyboard.IsPausePressed(), pending.Replay || keyboard.IsReplayPressed(), focused,
-                            pending.Flip || keyboard.IsFlipPlayPressed(), keyboard.GetDefensiveVariantStep() is var variant && variant != 0 ? variant : pending.VariantStep,
+                            pending.Flip || keyboard.IsDefensiveFlipPressed(), keyboard.GetDefensiveVariantStep() is var variant && variant != 0 ? variant : pending.VariantStep,
                             pending.Personnel || keyboard.IsDefensivePersonnelPressed(), pending.Front || keyboard.IsDefensiveFrontPressed());
                         if (focused && !wasFocused) accumulator = 0;
                         else accumulator += Math.Min(Raylib.GetFrameTime(), .1f);

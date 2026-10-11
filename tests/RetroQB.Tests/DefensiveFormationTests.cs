@@ -73,18 +73,18 @@ public sealed class DefensiveFormationTests
         void Update(bool pause=false, bool focus=true) { if(fullMatch) full.Update(0,new(Pause:pause,Focused:focus,DefensivePersonnel:keyboard.IsDefensivePersonnelPressed(),DefensiveFront:keyboard.IsDefensiveFrontPressed())); else session.Update(0,new(Pause:pause,Focused:focus,Personnel:keyboard.IsDefensivePersonnelPressed(),Front:keyboard.IsDefensiveFrontPressed())); }
         var offense = drive.Actors.Receivers.ToArray(); var qb = drive.Actors.Qb; var clock = drive.Timed.Clock.Snapshot();
         double deadline = fullMatch ? full.SnapRemaining : session.SnapRemaining;
-        keys.Add(KeyboardKey.H); Update(); Update(); Update(); keys.Clear();
+        keys.Add(KeyboardKey.Q); Update(); Update(); Update(); keys.Clear();
         Assert.Equal(DefensePackage.Dime,drive.CompiledPlan!.Package); Assert.Equal(DefenderSlot.MLB,drive.Linebacker.Slot);
         Assert.Single(drive.Actors.Defenders,d=>d.Slot.IsLinebacker());
-        var defenders = drive.Actors.Defenders.ToArray(); keys.Add(KeyboardKey.J); Update(); keys.Clear();
+        var defenders = drive.Actors.Defenders.ToArray(); keys.Add(KeyboardKey.W); Update(); keys.Clear();
         Assert.Equal(DefensiveFront.Over,drive.CompiledPlan.Front); Assert.Equal(defenders,drive.Actors.Defenders);
         Assert.Equal(offense,drive.Actors.Receivers); Assert.Same(qb,drive.Actors.Qb); Assert.Equal(clock,drive.Timed.Clock.Snapshot());
         Assert.Equal(deadline,fullMatch ? full.SnapRemaining : session.SnapRemaining);
         var plan = drive.CompiledPlan;
         Assert.False(drive.SelectDefense("def.edge")); Assert.Same(plan,drive.CompiledPlan); Assert.Contains("Even",drive.SelectionRejection);
-        Update(pause:true); keys.Add(KeyboardKey.H); Update(); Assert.Same(plan,drive.CompiledPlan); keys.Clear(); Update(pause:true);
-        keys.Add(KeyboardKey.H); Update(focus:false); Assert.Same(plan,drive.CompiledPlan); keys.Clear(); Update();
-        Assert.True(drive.Snap()); keys.Add(KeyboardKey.H); Update(); Assert.Same(plan,drive.CompiledPlan); keys.Clear();
+        Update(pause:true); keys.Add(KeyboardKey.Q); Update(); Assert.Same(plan,drive.CompiledPlan); keys.Clear(); Update(pause:true);
+        keys.Add(KeyboardKey.Q); Update(focus:false); Assert.Same(plan,drive.CompiledPlan); keys.Clear(); Update();
+        Assert.True(drive.Snap()); keys.Add(KeyboardKey.Q); Update(); Assert.Same(plan,drive.CompiledPlan); keys.Clear();
         for(int i=0;i<1800&&drive.Live;i++) drive.Update(1f/60);
         Assert.False(drive.Live); Assert.Equal(DefenderSlot.MLB,drive.LastReplay!.MatchContext!.CompiledPlan!.ControlledActor);
         Assert.Same(plan,drive.LastReplay!.MatchContext!.CompiledPlan);
