@@ -1,0 +1,79 @@
+using System.Numerics;
+using RetroQB.Gameplay;
+
+namespace RetroQB.Tests;
+
+public sealed class SpecialTeamsPursuitTests
+{
+    private sealed class ReturnableKickRandom : Random
+    {
+        public override int Next(int maxValue) => 1;
+        public override double NextDouble() => .5;
+    }
+
+    private static SpecialTeamsPlay StartReturn(bool kickoff)
+    {
+        var play = new SpecialTeamsPlay(kickoff, 35, new ReturnableKickRandom());
+        play.Start();
+        for (int tick = 0; play.Phase is SpecialTeamsPhase.Snap or SpecialTeamsPhase.Flight && tick < 600; tick++)
+            play.Update(1f / 120, Vector2.Zero, false, true);
+        Assert.Equal(SpecialTeamsPhase.Return, play.Phase);
+        return play;
+    }
+
+    [Theory]
+    [InlineData(false, 30)] [InlineData(false, 60)] [InlineData(false, 120)]
+    [InlineData(true, 30)] [InlineData(true, 60)] [InlineData(true, 120)]
+    public void EveryCoveragePlayerCanLeaveHisLaneToInterceptAReturn(bool kickoff, int hz)
+    {
+        // Repeat for every lane and the kicker, including players who were not
+        // among the two closest defenders when the kick was caught.
+        for (int index = 0; index < 11; index++)
+        {
+            var play = StartReturn(kickoff);
+            var coverage = play.Coverage.Append(play.Kicker).ToArray();
+            play.Returner.Position = new(26, 65);
+            for (int i = 0; i < coverage.Length; i++) coverage[i].Position = new(3 + i * 4, 1);
+            for (int i = 0; i < play.Blockers.Count; i++) play.Blockers[i].Position = new(3 + i * 4, 115);
+            coverage[index].Position = new(12, 50);
+
+            for (int tick = 0; play.Phase == SpecialTeamsPhase.Return && tick < hz * 6; tick++)
+                play.Update(1f / hz, -Vector2.UnitY, false, true);
+
+            Assert.Equal(SpecialTeamsPhase.Result, play.Phase);
+            Assert.False(play.Result!.Touchdown);
+            Assert.True(Vector2.Distance(coverage[index].Position, play.Returner.Position) < 1.5f,
+                $"Coverage player {index} must close for contact rather than escort the returner in his lane.");
+        }
+    }
+
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void CoverageRecomputesItsInterceptWhenTheReturnerCuts(bool kickoff)
+    {
+        var play = StartReturn(kickoff);
+        var coverage = play.Coverage.Append(play.Kicker).ToArray();
+        play.Returner.Position = new(26, 65);
+        for (int i = 0; i < coverage.Length; i++) coverage[i].Position = new(3 + i * 4, 1);
+        for (int i = 0; i < play.Blockers.Count; i++) play.Blockers[i].Position = new(3 + i * 4, 115);
+        var defender = coverage[0];
+        defender.Position = new(26, 50);
+
+        play.Update(1f / 120, Vector2.UnitX, true, true);
+        Assert.True(defender.Velocity.X > .5f);
+        play.Update(1f / 120, -Vector2.UnitX, true, true);
+        Assert.True(defender.Velocity.X < -.5f);
+        Assert.True(defender.Velocity.Length() <= 7.1f + .001f);
+    }
+
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public void ControlledCoveragePlayerRemainsManualDuringReturn(bool kickoff)
+    {
+        var play = StartReturn(kickoff);
+        var controlled = play.Coverage[play.ControlledCoverageIndex];
+        controlled.Position = new(12, 50);
+        var start = controlled.Position;
+        play.Update(1f / 120, Vector2.Zero, false, false);
+        Assert.Equal(start, controlled.Position);
+        Assert.Equal(Vector2.Zero, controlled.Velocity);
+    }
+}

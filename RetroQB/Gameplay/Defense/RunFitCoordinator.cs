@@ -275,6 +275,16 @@ public sealed class RunFitCoordinator
                 target = lead + new Vector2(inside * (1.5f + (int)actor.Id % 3), 1 + (int)actor.Id % 4);
                 reason = "InsideOutCutoff;SeparateSupportAngle";
             }
+            // First-tackler ownership must not make other reachable defenders
+            // escort the carrier at permanent force/cutback/pursuit offsets.
+            // Preserve their support duties, but close a real open-field intercept.
+            var reachable = intercepts.FirstOrDefault(p => p.Actor == actor.Id);
+            if (openField && actor.Id != tackler && reachable.Intercept.Reachable
+                && reachable.Intercept.Seconds <= RunTuning.SupportCommitSeconds)
+            {
+                target = reachable.Intercept.Point;
+                reason += ";ReachableCarrier;CloseToContact";
+            }
             if (actor.Id == _relief && actor.Id != tackler)
             {
                 duty = RunDuty.Pursuit;

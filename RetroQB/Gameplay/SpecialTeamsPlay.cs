@@ -33,7 +33,6 @@ public sealed class SpecialTeamsPlay
     private float _catchY;
     private readonly SpecialTeamsPlayer[] _blockingPlayers;
     private readonly SpecialTeamsPlayer[] _coveragePlayers;
-    private HashSet<int> _primaryPursuers = new();
     public SpecialTeamsPlay(bool kickoff, float ownYard, Random random)
     {
         IsKickoff = kickoff; LineOfScrimmage = ownYard + 10;
@@ -109,7 +108,6 @@ public sealed class SpecialTeamsPlay
                 BallHeight = 0;
                 if (_landing.Y >= 110) { Finish(20, true); return; }
                 Returner.Position = _landing; _catchY = _landing.Y;
-                AssignReturnCoverageRoles(userReceiving);
                 Phase = SpecialTeamsPhase.Return; _phaseSeconds = 0;
             }
             return;
@@ -146,12 +144,11 @@ public sealed class SpecialTeamsPlay
         {
             var player = _coveragePlayers[i];
             var controlledByUser = !userReceiving && i == ControlledCoverageIndex;
-            var pursuitTarget = GetCoverageTarget(i, target);
-            var direction = controlledByUser ? movement : Toward(player.Position, pursuitTarget);
             float speed = !userReceiving && i == ControlledCoverageIndex && sprint ? 9 : 7.1f;
             // Return-team blocks delay coverage, but should not stop a lane
             // player from working around contact on kickoffs or punts.
             if (Blockers.Any(b => Vector2.DistanceSquared(b.Position, player.Position) < 5)) speed *= .62f;
+            var direction = controlledByUser ? movement : Toward(player.Position, GetCoverageTarget(i, target, speed));
             player.Velocity = direction * speed;
             player.Position += player.Velocity * dt;
             player.Position = new(Math.Clamp(player.Position.X, 0, Constants.FieldWidth), Math.Clamp(player.Position.Y, 1, 119));
@@ -175,42 +172,25 @@ public sealed class SpecialTeamsPlay
         }
     }
 
-    private void AssignReturnCoverageRoles(bool userReceiving)
+    private Vector2 GetCoverageTarget(int index, Vector2 returnTarget, float speed)
     {
-        _primaryPursuers = _coveragePlayers
-            .Select((player, index) => (player, index))
-            .Where(pair => userReceiving || pair.index != ControlledCoverageIndex)
-            .OrderBy(pair => Vector2.DistanceSquared(pair.player.Position, Returner.Position))
-            .Take(2)
-            .Select(pair => pair.index)
-            .ToHashSet();
-    }
-
-    private Vector2 GetCoverageTarget(int index, Vector2 returnTarget)
-    {
-        if (_primaryPursuers.Contains(index)) return returnTarget;
-
-        // Gunners and outside coverage keep the widest lanes; interior players
-        // fill staggered gaps. Their lanes stay spread across the field and ahead
-        // of the returner, instead of every player chasing the ball from behind.
-        float offset = (IsKickoff ? KickoffCoverageLanes : PuntCoverageLanes)[index];
         if (Phase == SpecialTeamsPhase.Flight)
         {
+            float offset = (IsKickoff ? KickoffCoverageLanes : PuntCoverageLanes)[index];
             float spread = IsKickoff ? 0.55f : 0.42f;
             return new(Math.Clamp(_landing.X + offset * spread, 2f, Constants.FieldWidth - 2f),
                 Math.Max(1f, _landing.Y - 3f));
         }
 
-        float laneX = Constants.FieldWidth / 2 + offset * (IsKickoff ? 1.12f : 1.05f);
-        float leverageDepth = (IsKickoff ? 7f : 5.5f) + index % 3 * 2.25f;
-        Vector2 laneTarget = new(Math.Clamp(laneX, 1.5f, Constants.FieldWidth - 1.5f),
-            Math.Max(1f, returnTarget.Y - leverageDepth));
-
-        // Once a lane defender is close enough to make a play, he can leave the
-        // landmark and converge. Distant defenders keep their spacing and contain.
-        float distance = Vector2.Distance(_coveragePlayers[index].Position, returnTarget);
-        float convergence = Math.Clamp((11f - distance) / 7f, 0f, 1f);
-        return Vector2.Lerp(laneTarget, returnTarget, convergence);
+        var player = _coveragePlayers[index];
+        for (float seconds = 0; seconds <= 1.501f; seconds += .1f)
+        {
+            Vector2 intercept = Returner.Position + Returner.Velocity * seconds;
+            if (Vector2.Distance(player.Position, intercept) <= speed * seconds + 1.5f)
+                return intercept;
+        }
+        float leadSeconds = MathF.Min(.35f, Vector2.Distance(player.Position, Returner.Position) / speed);
+        return Returner.Position + Returner.Velocity * leadSeconds;
     }
     private static Vector2 Toward(Vector2 from, Vector2 to)
         => Vector2.DistanceSquared(from, to) < .01f ? Vector2.Zero : Vector2.Normalize(to - from);

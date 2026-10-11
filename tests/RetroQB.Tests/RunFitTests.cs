@@ -239,6 +239,36 @@ public sealed class RunFitTests
         Assert.Equal(safety.Slot, contact.LastTerminal?.Defender);
     }
 
+    [Theory]
+    [InlineData(30, RunRead.AfterCatch)] [InlineData(60, RunRead.AfterCatch)] [InlineData(120, RunRead.AfterCatch)]
+    [InlineData(60, RunRead.Handoff)] [InlineData(60, RunRead.QuarterbackRun)]
+    public void ReachableSupportClosesEvenWhenAnotherDefenderOwnsTheTackle(int hz, RunRead read)
+    {
+        var f = new Fixture();
+        foreach (var id in f.Actors.Keys.ToArray()) f.Actor(id, 2, 30);
+        var support = f.Plan.Fits.RightForce;
+        var primary = DefenderSlot.DT1;
+        Assert.NotEqual(primary, support);
+        f.Actor(support, 30, 80, vy: 6);
+        var position = new Vector2(26, 80);
+        bool contact = false;
+        for (int tick = 0; tick < hz * 3 && !contact; tick++)
+        {
+            // A manual defender has first-tackler priority, but is running beside
+            // the carrier without making contact. AI support must still close.
+            f.Actor(primary, 24, position.Y, vy: 6);
+            var board = f.Step(position, new(0, 6), read, 1f / hz, primary);
+            Assert.Equal(primary, board.Tackler);
+            var actor = f.Actors[support];
+            var velocity = DefenderMotor.Velocity(actor, f.Intents[support], f.Actors.Values.ToArray(), 1, 1f / hz);
+            Assert.True(velocity.Length() <= actor.Speed + .001f);
+            f.Actors[support] = actor with { Velocity = velocity, Position = actor.Position + velocity / hz };
+            position += new Vector2(0, 6f / hz);
+            contact = Vector2.Distance(f.Actors[support].Position, position) <= actor.Radius + 1;
+        }
+        Assert.True(contact, "Reachable support must converge to contact instead of maintaining an offset alongside the carrier.");
+    }
+
     [Fact]
     public void UnreachableOrHumanAbandonedRunSupportCannotGainSpeedOrInventAStop()
     {
