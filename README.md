@@ -85,7 +85,7 @@ The offensive improvements now include coordinated passing/protection, distinct 
 
 ## Development
 
-C# / .NET 10, Raylib-cs 7.0.2; publish target Windows x64.
+C# / .NET 10, Raylib-cs 8.1.0; publish target Windows x64.
 
 ```powershell
 dotnet build
