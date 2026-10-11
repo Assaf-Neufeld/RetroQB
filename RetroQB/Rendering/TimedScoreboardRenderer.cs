@@ -28,6 +28,13 @@ public sealed class TimedScoreboardRenderer
             Raylib.DrawText(score, content.X + content.Width - Raylib.MeasureText(score, 26), content.Y + 4, 26, Palette.White);
             content.Y += height;
         }
+        var special = frame == null ? session.SpecialTeams : null;
+        if (special == null)
+        {
+            int down = frame?.Down ?? match.Series.Down;
+            float distance = frame != null ? frame.FirstDownLine - frame.LineOfScrimmage : match.Series.Distance;
+            DrawDownAndDistance(content, layout, down, distance);
+        }
         int seconds = (int)Math.Ceiling(clock.RemainingSeconds);
         bool running = clock.Reason == ClockStopReason.Running && clock.Suspension == ClockSuspension.None
             && clock.Phase is ClockPhase.PreSnap or ClockPhase.LivePlay or ClockPhase.Result && !clock.IsOvertime;
@@ -39,20 +46,18 @@ public sealed class TimedScoreboardRenderer
             _lastBeepSecond = seconds;
             if (OperatingSystem.IsWindows()) _ = Task.Run(BeepOnWindows);
         }
-        Color clockColor = criticalTime ? Palette.Red : lowTime ? Palette.Orange : Palette.White;
-        content.Section(frame != null ? "RECORDED CLOCK" : "CLOCKS");
-        content.Line(clock.IsOvertime ? "OVERTIME" : $"{(clock.RegulationPeriods == 2 ? "H" : "Q")}{clock.Quarter}  {seconds / 60:00}:{seconds % 60:00}", clockColor, 28);
-        string clockState = frame != null ? "RECORDED" : clock.Suspension != ClockSuspension.None ? "PAUSED"
-            : clock.IsOvertime ? "PAIRED POSSESSIONS" : criticalTime ? "HURRY! 10 SECONDS OR LESS"
-            : lowTime ? "LOW TIME" : running ? "RUNNING" : "STOPPED";
-        content.Line(clockState, lowTime ? clockColor : Palette.Muted, layout.Hint);
+        Color clockColor = criticalTime ? Palette.Red : lowTime ? Palette.Orange : Palette.Cyan;
+        DrawGameClock(content, layout, clock, seconds, frame != null, clockColor);
+        string clockState = frame != null ? "" : clock.Suspension != ClockSuspension.None ? "PAUSED"
+            : clock.IsOvertime ? "PAIRED POSSESSIONS" : criticalTime ? "HURRY! 10s OR LESS"
+            : lowTime ? "LOW TIME" : "";
+        if (clockState.Length > 0) content.Line(clockState, lowTime ? clockColor : Palette.Muted, layout.Hint);
         var timers = MatchHudPresentation.Timers(session);
         if (timers.PlayClock) Value("PLAY CLOCK", $"{Math.Ceiling(clock.PlaySeconds):00}s", clock.PlaySeconds <= 5 ? Palette.Red : Palette.White);
         if (timers.CpuLabel is { } cpuLabel) Value(cpuLabel, $"{timers.CpuSeconds:0.0}s", Palette.White);
 
         string offenseId = replay?.OffenseId ?? session.Drive.PreparedOffenseId;
         content.Section("POSSESSION & FIELD");
-        var special = frame == null ? session.SpecialTeams : null;
         content.Wrapped(MatchHudPresentation.Possession(session), maxLines: 2);
         if (special != null)
         {
@@ -62,10 +67,7 @@ public sealed class TimedScoreboardRenderer
         }
         else
         {
-            int down = frame?.Down ?? match.Series.Down;
-            float distance = frame != null ? frame.FirstDownLine - frame.LineOfScrimmage : match.Series.Distance;
             float yard = frame != null ? frame.LineOfScrimmage - 10 : match.Series.OwnYardLine;
-            content.Line($"DOWN {down} | {distance:0.#} TO GO");
             content.Line("BALL: " + YardSpot(match, offenseId, yard), Palette.Muted, layout.Hint);
         }
         content.Section("MATCH STATE");
@@ -113,6 +115,38 @@ public sealed class TimedScoreboardRenderer
             content.Y += font + 4;
         }
     }
+    private static void DrawDownAndDistance(HudContent content, HudLayout layout, int down, float distance)
+    {
+        int font = layout.Compact ? 28 : 32;
+        int height = layout.Hint + font + 20;
+        content.Y += 4;
+        Raylib.DrawRectangle(content.X - 4, content.Y, content.Width + 8, height, Palette.HudSelection);
+        Raylib.DrawRectangle(content.X - 4, content.Y, 4, height, Palette.Gold);
+        GameplayHud.Text("DOWN & DISTANCE", content.X + 10, content.Y + 7, content.Width - 20, layout.Hint, Palette.Gold);
+        string ordinal = down switch { 1 => "1ST", 2 => "2ND", 3 => "3RD", 4 => "4TH", _ => down.ToString() };
+        GameplayHud.Text($"{ordinal} & {distance:0.#}", content.X + 10, content.Y + layout.Hint + 11,
+            content.Width - 20, font, Palette.Gold);
+        content.Y += height + 4;
+    }
+
+    private static void DrawGameClock(HudContent content, HudLayout layout, MatchClockSnapshot clock,
+        int seconds, bool recorded, Color color)
+    {
+        int font = clock.IsOvertime ? (layout.Compact ? 28 : 32) : (layout.Compact ? 36 : 40);
+        int height = layout.Hint + font + 20;
+        content.Y += 4;
+        Raylib.DrawRectangle(content.X - 4, content.Y, content.Width + 8, height, Palette.PanelRaised);
+        Raylib.DrawRectangle(content.X - 4, content.Y, 4, height, color);
+        string period = clock.IsOvertime ? "OT" : $"{(clock.RegulationPeriods == 2 ? "H" : "Q")}{clock.Quarter}";
+        int periodWidth = Raylib.MeasureText(period, layout.Hint);
+        GameplayHud.Text(recorded ? "RECORDED CLOCK" : "GAME CLOCK", content.X + 10, content.Y + 7,
+            content.Width - periodWidth - 30, layout.Hint, color);
+        Raylib.DrawText(period, content.X + content.Width - periodWidth - 10, content.Y + 7, layout.Hint, color);
+        GameplayHud.Text(clock.IsOvertime ? "OVERTIME" : $"{seconds / 60:00}:{seconds % 60:00}",
+            content.X + 10, content.Y + layout.Hint + 11, content.Width - 20, font, color);
+        content.Y += height + 8;
+    }
+
     private static string YardSpot(MatchState match, string offenseId, float yard)
         => $"{match.Team(yard <= 50 ? offenseId : match.Other(offenseId).Definition.Id).Definition.Name} {(yard <= 50 ? yard : 100 - yard):0}";
 
