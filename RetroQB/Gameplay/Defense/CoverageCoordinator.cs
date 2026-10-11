@@ -99,10 +99,18 @@ public sealed partial class CoverageCoordinator
             // Ordinary replacement only by an unowned local challenger, with the shared time/score gate.
             foreach (var (actor, state) in _states.OrderBy(p => p.Key))
             {
-                if (state.Primary is not { } id || state.ExitedAt >= 0) continue;
+                if (state.Primary is not { } id) continue;
                 var current = receivers[id];
+                var zone = _zones[actor];
+                // A failed handoff must not pin a deep defender to a remote crosser
+                // while a more dangerous, unowned vertical enters his vacated third.
+                bool remoteDeepCarry = zone.IsDeep && state.ExitedAt >= 0
+                    && zone.Area.LateralExit(current.Position) >= ZoneTuning.CarryYards;
+                if (state.ExitedAt >= 0 && !remoteDeepCarry) continue;
                 var challenger = Candidates(actor).FirstOrDefault(r => !Owners.ContainsKey(r.Id));
                 if (challenger == null || challenger.Id == id) continue;
+                if (remoteDeepCarry && challenger.Position.Y + MathF.Max(0, challenger.Velocity.Y) * DefensiveTuning.ProjectionSeconds
+                    <= current.Position.Y + MathF.Max(0, current.Velocity.Y) * DefensiveTuning.ProjectionSeconds) continue;
                 int oldClass = Priority(actor, current), newClass = Priority(actor, challenger);
                 double oldScore = Urgency(current, actors[actor], _zones[actor]), newScore = Urgency(challenger, actors[actor], _zones[actor]);
                 bool emergency = newClass > oldClass && DeepThreat(challenger);
@@ -120,7 +128,7 @@ public sealed partial class CoverageCoordinator
             if (state.HelpUntil > 0 && state.HelpUntil <= frame.Seconds) { state.Helping = null; state.HelpUntil = 0; }
             if (state.Primary is { } id)
             {
-                var r = receivers[id]; target = Leverage(r, z);
+                var r = receivers[id]; target = Leverage(r, z, frame.Visible.Quarterback);
                 if (FlatReplacement(actor, r))
                 {
                     state.Status = "DeclaredFlatReplacement"; rule = "Z2-01";
@@ -138,7 +146,7 @@ public sealed partial class CoverageCoordinator
                 { state.Status = self.Contact ? "Obstructed;RetainDeepPrimary" : "BeatenBySpeed;RetainDeepPrimary"; rule = "MOVE-02"; }
             }
             else if (state.Helping is { } overlap && state.HelpUntil > frame.Seconds)
-            { target = Leverage(receivers[overlap], z); state.Status = "Accepted;TemporaryHelp"; rule = "XFER-01"; }
+            { target = Leverage(receivers[overlap], z, frame.Visible.Quarterback); state.Status = "Accepted;TemporaryHelp"; rule = "XFER-01"; }
             else if (z.IsDeep)
             {
                 // Empty deep space can squeeze to a cap, never collapse onto a shallow route.
@@ -152,7 +160,7 @@ public sealed partial class CoverageCoordinator
                 if (state.Helping != help?.Id) state.HelpCommittedAt = frame.Seconds;
                 state.Helping = help?.Id;
                 if (help != null) { target.X = Math.Clamp(help.Position.X, z.Area.Left + 1, z.Area.Right - 1); state.Helping = help.Id; }
-                target.Y = MathF.Max(z.Home.Y, help == null ? z.Home.Y : Leverage(help, z).Y);
+                target.Y = MathF.Max(z.Home.Y, help == null ? z.Home.Y : Leverage(help, z, frame.Visible.Quarterback).Y);
                 state.Status = "RetainDeepStructure"; rule = _plan.Call.Zone == SpotZoneFamily.Cover4 ? "Z4-03" : "Z3-01";
             }
             else if (Vector2.Distance(self.Position, z.Home) <= 1.5f) state.Status = "Home";
@@ -242,11 +250,11 @@ public sealed partial class CoverageCoordinator
     // A post/curl that has reached the deep window remains a threat after its vertical velocity disappears.
     private bool DeepThreat(ObservedReceiver r) => r.Vertical || r.Velocity.Y > .8f
         || r.Position.Y >= _plan.Offense.LineOfScrimmage + MathF.Max(1.5f, 7 * FieldGeometry.CoverageDepthScale(_plan.Offense.LineOfScrimmage));
-    private Vector2 Leverage(ObservedReceiver r, ZoneResponsibility z)
+    private Vector2 Leverage(ObservedReceiver r, ZoneResponsibility z, Vector2 quarterback)
     {
-        var target = r.Position + r.Velocity * DefensiveTuning.ProjectionSeconds;
-        target.Y += DeepThreat(r) ? 3 : 1;
-        if (z.IsDeep) target.Y = MathF.Max(z.Home.Y, target.Y);
+        var target = CoverageLeverage.Target(r, quarterback, 0, protectTop: z.IsDeep);
+        if (z.IsDeep && (CoverageLeverage.MovingDownfield(r) || r.Position.Y < z.Area.Shallow))
+            target.Y = MathF.Max(z.Home.Y, target.Y);
         return target;
     }
     internal static double Urgency(ObservedReceiver r, DefenderMotion actor, ZoneResponsibility z)
