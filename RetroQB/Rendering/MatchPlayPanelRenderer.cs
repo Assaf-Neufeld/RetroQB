@@ -12,6 +12,13 @@ internal static class MatchPlayPanelRenderer
         var layout = HudLayout.Current;
         GameplayHud.Panel(layout.Left, "YOUR PLAY");
         string controls = Controls(session, defending, acceptResult);
+        if (session.Replay.CurrentFrame == null && session.Drive.LastResult == null)
+        {
+            if (session.SpecialTeams is { Phase: SpecialTeamsPhase.Flight or SpecialTeamsPhase.Return } special)
+                controls = (session.UserReceivingKick ? special.ReturnSprint : special.CoverageSprint).Status + "\n" + controls;
+            else if (session.Drive.Live && session.Action == MatchAction.Scrimmage)
+                controls = (defending ? session.Drive.Execution.DefenseSprint : session.Drive.Execution.OffenseSprint).Status + "\n" + controls;
+        }
         var lines = GameplayHud.Wrap(controls, layout.PanelWidth - 28, layout.Hint);
         int controlsTop = layout.ScreenHeight - 24 - lines.Count * (layout.Hint + 4) - 26;
         var footer = new HudContent(layout.Left, layout) { Y = controlsTop };
@@ -137,7 +144,7 @@ internal static class MatchPlayPanelRenderer
     internal static string Controls(FullMatchSession session, bool defending, bool acceptResult = false)
     {
         if (session.Replay.CurrentFrame != null) return "Space / F: return\nEsc: pause | Tab: statistics";
-        const string common = "WASD/arrows: move | Shift: sprint\nEsc: pause\nTab: stats | F: replay | Z: restart";
+        const string common = "WASD/arrows: move | Shift: burst\nEsc: pause\nTab: stats | F: replay | Z: restart";
         if (session.Timed.Finished) return (acceptResult ? "Enter: accept result\n" : "") + "Tab: stats | F: replay | Z: restart";
         if (session.DelayPenaltyYards != null) return "Space: acknowledge penalty\nTab: statistics | Esc: pause\nZ: restart";
         if (session.Drive.LastResult != null || session.Clock.Phase == ClockPhase.PeriodBreak)

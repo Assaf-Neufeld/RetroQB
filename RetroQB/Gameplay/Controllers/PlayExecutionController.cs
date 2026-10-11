@@ -19,6 +19,8 @@ public sealed class PlayExecutionController
     public BackfieldController Backfield { get; } = new();
     public DesignedOffenseController Design { get; } = new();
     public PossessionControl Possession { get; } = new();
+    public SprintBurst OffenseSprint { get; } = new();
+    public SprintBurst DefenseSprint { get; } = new();
     private Vector2 _lastInput;
     private float _passReadyRemaining;
     public ControlContext Control { get; set; } = new();
@@ -31,6 +33,8 @@ public sealed class PlayExecutionController
         Backfield.Reset();
         Design.Reset();
         Possession.Reset();
+        OffenseSprint.Reset();
+        DefenseSprint.Reset();
         _lastInput = Vector2.Zero;
         _passReadyRemaining = 0;
     }
@@ -84,7 +88,6 @@ public sealed class PlayExecutionController
         _lastInput = inputDir;
         _passReadyRemaining = MathF.Max(0, _passReadyRemaining - dt);
         bool wasLocked = !Backfield.AllowsThrow;
-        bool sprint = intent.Sprint;
         Backfield.Update(playManager.SelectedPlay, ball, qb, receivers, dt,
             cancelPlayAction: !Control.HumanOnDefense && inputDir.LengthSquared() > 0.001f);
         if (wasLocked && Backfield.AllowsThrow) _passReadyRemaining = .6f;
@@ -94,22 +97,29 @@ public sealed class PlayExecutionController
         Receiver? controlledReceiver = ball.State == BallState.HeldByReceiver ? ball.Holder as Receiver : null;
 
         // Reset per-frame blocking contact state before any blocker logic runs
-        BlockingUtils.ResetDefenderBlockingState(defenders);
+        BlockingUtils.ResetDefenderBlockingState(defenders, dt);
         var manual = Control.ControlledDefender(defenders);
+        float defensiveSprint = DefenseSprint.Update(manual != null && _input.IsSprintHeld(),
+            humanInput.LengthSquared() > .001f, dt);
         if (manual != null)
             manual.Velocity = (humanInput.LengthSquared() > 1 ? Vector2.Normalize(humanInput) : humanInput)
-                * manual.Speed * playManager.DefenderSpeedMultiplier;
+                * manual.Speed * playManager.DefenderSpeedMultiplier * (1f + .15f * defensiveSprint);
 
         // Update QB
         Vector2 qbInput = ball.State == BallState.HeldByQB
             ? Design.QuarterbackMovement(qb.Position, playManager.LineOfScrimmage, qb.TeamAttributes.GetQbMaxSpeed(), dt) ?? inputDir : inputDir;
+        Vector2 receiverInput = controlledReceiver == null || Control.HumanOnDefense ? inputDir : Possession.Resolve(inputDir);
+        bool movingCarrier = ball.State == BallState.HeldByQB ? qbInput.LengthSquared() > .001f
+            : controlledReceiver != null && receiverInput.LengthSquared() > .001f;
+        // One offensive budget survives catches and handoffs for both input sources.
+        float sprint = OffenseSprint.Update(intent.Sprint, movingCarrier, dt);
         UpdateQuarterback(qb, ball, defenders, qbInput, sprint, dt, clampToField);
 
         // Update receivers
         _receiverController.UpdateAll(receivers, qb, ball, defenders, controlledReceiver,
-            controlledReceiver == null || Control.HumanOnDefense ? inputDir : Possession.Resolve(inputDir), sprint,
+            receiverInput, sprint > 0,
             qbPastLos, isUnderneathManCoverage, playManager, dt, clampToField, Backfield, blockers,
-            Control.HumanOnDefense || Possession.SuppressTurnBoost, Design);
+            Control.HumanOnDefense || Possession.SuppressTurnBoost, Design, sprint);
         Backfield.TryHandoff(playManager.SelectedPlay, ball, qb, receivers);
         ObservePossession(ball, playManager);
 
@@ -132,13 +142,13 @@ public sealed class PlayExecutionController
         Ball ball,
         IReadOnlyList<Defender> defenders,
         Vector2 inputDir,
-        bool sprint,
+        float sprint,
         float dt,
         Action<Entity> clampToField)
     {
         if (ball.State == BallState.HeldByQB)
         {
-            qb.ApplyInput(inputDir, sprint, false, dt);
+            qb.ApplyInput(inputDir, sprint > 0, false, dt, sprint);
             if (Control.HumanOnDefense && CpuIntent?.PocketMovement == true && Design.PocketPhase is not (PocketPhase.Moving or PocketPhase.Holding) && qb.Velocity.Length() > 3.2f)
                 qb.Velocity = Vector2.Normalize(qb.Velocity) * 3.2f;
         }

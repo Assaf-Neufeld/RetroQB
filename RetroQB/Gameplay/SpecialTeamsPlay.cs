@@ -28,6 +28,8 @@ public sealed class SpecialTeamsPlay
     public float LineOfScrimmage { get; }
     public KickReturnResult? Result { get; private set; }
     public float Seconds { get; private set; }
+    public SprintBurst ReturnSprint { get; } = new();
+    public SprintBurst CoverageSprint { get; } = new();
     private float _phaseSeconds;
     private readonly Vector2 _launch, _landing;
     private float _catchY;
@@ -102,7 +104,7 @@ public sealed class SpecialTeamsPlay
         {
             float progress = Math.Min(1, _phaseSeconds / (IsKickoff ? 3.1f : 2.6f));
             BallPosition = Vector2.Lerp(_launch, _landing, progress); BallHeight = 5 * MathF.Sin(progress * MathF.PI);
-            MoveCoverage(dt, userReceiving, movement, sprint, _landing);
+            MoveCoverage(dt, userReceiving, movement, sprint);
             if (progress >= 1)
             {
                 BallHeight = 0;
@@ -121,18 +123,20 @@ public sealed class SpecialTeamsPlay
             if (Returner.Position.X > Constants.FieldWidth - 5) evade = -1;
             direction = Vector2.Normalize(new Vector2(evade * .7f, -1));
         }
-        Returner.Velocity = direction * (userReceiving && !sprint ? 7.3f : 9f);
+        float turbo = ReturnSprint.Update(!userReceiving || sprint, direction.LengthSquared() > .001f, dt);
+        Returner.Velocity = direction * (7.3f + 1.7f * turbo);
         Returner.Position += Returner.Velocity * dt; BallPosition = Returner.Position;
         if (Returner.Position.Y <= 10) { Finish(100, false, true); return; }
         if (Returner.Position.Y >= 110) { Finish(0, safety: true); return; }
         if (Returner.Position.X <= 0 || Returner.Position.X >= Constants.FieldWidth)
         { Finish(Math.Clamp(110 - Returner.Position.Y, 1, 99)); return; }
-        MoveCoverage(dt, userReceiving, movement, sprint, Returner.Position);
+        MoveCoverage(dt, userReceiving, movement, sprint);
         if (_coveragePlayers.Any(p => Vector2.DistanceSquared(p.Position, Returner.Position) < 2.25f))
             Finish(Math.Clamp(110 - Returner.Position.Y, 1, 99));
     }
-    private void MoveCoverage(float dt, bool userReceiving, Vector2 movement, bool sprint, Vector2 target)
+    private void MoveCoverage(float dt, bool userReceiving, Vector2 movement, bool sprint)
     {
+        float turbo = CoverageSprint.Update(!userReceiving && sprint, movement.LengthSquared() > .001f, dt);
         foreach (var blocker in Blockers)
         {
             var threat = _coveragePlayers.MinBy(p => Vector2.DistanceSquared(p.Position, blocker.Position))!;
@@ -144,11 +148,11 @@ public sealed class SpecialTeamsPlay
         {
             var player = _coveragePlayers[i];
             var controlledByUser = !userReceiving && i == ControlledCoverageIndex;
-            float speed = !userReceiving && i == ControlledCoverageIndex && sprint ? 9 : 7.1f;
+            float speed = 7.1f + (controlledByUser ? 1.9f * turbo : 0);
             // Return-team blocks delay coverage, but should not stop a lane
             // player from working around contact on kickoffs or punts.
             if (Blockers.Any(b => Vector2.DistanceSquared(b.Position, player.Position) < 5)) speed *= .62f;
-            var direction = controlledByUser ? movement : Toward(player.Position, GetCoverageTarget(i, target, speed));
+            var direction = controlledByUser ? movement : Toward(player.Position, GetCoverageTarget(i, speed));
             player.Velocity = direction * speed;
             player.Position += player.Velocity * dt;
             player.Position = new(Math.Clamp(player.Position.X, 0, Constants.FieldWidth), Math.Clamp(player.Position.Y, 1, 119));
@@ -172,23 +176,29 @@ public sealed class SpecialTeamsPlay
         }
     }
 
-    private Vector2 GetCoverageTarget(int index, Vector2 returnTarget, float speed)
+    private Vector2 GetCoverageTarget(int index, float speed)
     {
         if (Phase == SpecialTeamsPhase.Flight)
         {
+            // Keep coverage lanes while the kick is in flight.
             float offset = (IsKickoff ? KickoffCoverageLanes : PuntCoverageLanes)[index];
             float spread = IsKickoff ? 0.55f : 0.42f;
             return new(Math.Clamp(_landing.X + offset * spread, 2f, Constants.FieldWidth - 2f),
                 Math.Max(1f, _landing.Y - 3f));
         }
 
+        // After the catch, every AI defender closes on the carrier. A landmark
+        // moving ahead of him can otherwise keep a defender in a parallel lane
+        // forever. Recompute the intercept so cuts and missed tackles get a response.
         var player = _coveragePlayers[index];
-        for (float seconds = 0; seconds <= 1.501f; seconds += .1f)
+        for (float seconds = 0; seconds <= 1.5f; seconds += .1f)
         {
             Vector2 intercept = Returner.Position + Returner.Velocity * seconds;
             if (Vector2.Distance(player.Position, intercept) <= speed * seconds + 1.5f)
                 return intercept;
         }
+        // An unreachable carrier still gets pursuit at actual speed, with only
+        // a short lead rather than an ever-retreating contain landmark.
         float leadSeconds = MathF.Min(.35f, Vector2.Distance(player.Position, Returner.Position) / speed);
         return Returner.Position + Returner.Velocity * leadSeconds;
     }

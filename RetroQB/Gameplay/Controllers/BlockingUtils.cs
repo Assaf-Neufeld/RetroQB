@@ -12,10 +12,11 @@ public static class BlockingUtils
     /// <summary>
     /// Resets per-frame blocking state for all defenders.
     /// </summary>
-    public static void ResetDefenderBlockingState(IReadOnlyList<Defender> defenders)
+    public static void ResetDefenderBlockingState(IReadOnlyList<Defender> defenders, float dt = 0)
     {
         foreach (var defender in defenders)
         {
+            defender.PassRush.BeginFrame(defender, dt);
             defender.IsBeingBlocked = false;
             defender.ActiveBlockersCount = 0;
         }

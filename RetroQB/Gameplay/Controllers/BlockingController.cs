@@ -141,6 +141,9 @@ public sealed class BlockingController
         float overlapBoostFinal = profile.OverlapBoost * blockMultiplier * (0.85f + 0.15f * doubleTeamEffectiveness);
         float shedBoost = BlockingUtils.GetTackleShedBoost(target.Position, ballCarrierPosition);
         float driveStrength = profile.DriveStrength;
+        bool passRush = driveStrength == 0 && target.IsRusher;
+        if (passRush) target.PassRush.Contact(blockMultiplier);
+        float rushHold = passRush ? target.PassRush.HoldScale : 1f;
         if (shedBoost > 0f)
         {
             float shedScale = 1f - (0.65f * shedBoost);
@@ -148,7 +151,7 @@ public sealed class BlockingController
             overlapBoostFinal *= shedScale;
             driveStrength *= shedScale;
         }
-        target.Position += pushDir * (holdStrength + overlap * overlapBoostFinal) * dt;
+        target.Position += pushDir * (holdStrength + overlap * overlapBoostFinal) * rushHold * dt;
         if (profile.DriveDirection.HasValue && driveStrength > 0f)
         {
             float driveBlockScale = Math.Clamp(blockMultiplier, 0.6f, 1.4f);
@@ -163,7 +166,8 @@ public sealed class BlockingController
         {
             baseSlow *= 0.45f;
         }
-        target.Velocity *= BlockingUtils.GetDefenderSlowdown(blockMultiplier, baseSlow);
+        target.Velocity *= MathF.Max(BlockingUtils.GetDefenderSlowdown(blockMultiplier, baseSlow),
+            passRush ? target.PassRush.SpeedRetention : 0);
         receiver.Velocity *= 0.25f;
         clampToField(target);
     }

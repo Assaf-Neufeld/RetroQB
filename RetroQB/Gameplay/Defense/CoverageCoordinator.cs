@@ -252,7 +252,7 @@ public sealed partial class CoverageCoordinator
         || r.Position.Y >= _plan.Offense.LineOfScrimmage + MathF.Max(1.5f, 7 * FieldGeometry.CoverageDepthScale(_plan.Offense.LineOfScrimmage));
     private Vector2 Leverage(ObservedReceiver r, ZoneResponsibility z, Vector2 quarterback)
     {
-        var target = CoverageLeverage.Target(r, quarterback, 0, protectTop: z.IsDeep);
+        var target = CoverageLeverage.Target(r, quarterback, 0, protectTop: true);
         if (z.IsDeep && (CoverageLeverage.MovingDownfield(r) || r.Position.Y < z.Area.Shallow))
             target.Y = MathF.Max(z.Home.Y, target.Y);
         return target;

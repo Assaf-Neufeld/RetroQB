@@ -391,14 +391,25 @@ public sealed class RunFitTests
     }
 
     [Fact]
-    public void StationaryProtectedPocketKeepsCoverageUntilObservedEscapeThenResolves()
+    public void StationaryPocketKeepsCoverageUntilPhysicalSackOrObservedEscape()
     {
         var input = new ScriptedInput(); var user = TeamCatalog.Get("ballers"); var cpu = TeamCatalog.Get("scarlet-guard");
         var drive = new DefensiveDrive(input, 202, fixedCall: "pass.mesh", match: new(user, cpu, user.Id), engine: DefensiveEngineMode.ZoneDevelopment);
         drive.SelectCompiledDefenseForDevelopment("def.cover4"); drive.Snap();
-        for (int i = 0; drive.Live && i < 1800; i++) drive.Update(1f / 60);
-        // This seed leaves the four fixed rush entries held by protection. Elapsed time is not run evidence.
-        Assert.True(drive.Live); Assert.Empty(drive.Match.History);
+        for (int i = 0; drive.Live && i < 1800; i++)
+        {
+            drive.Update(1f / 60);
+            Assert.False(drive.Execution.DefenseRuntime!.Current!.Observation.ConfirmedCarrier);
+            Assert.DoesNotContain(drive.Execution.DefenseRuntime.Current.Decisions, i => i.Kind == DefensiveIntentKind.Tackle);
+        }
+        // Elapsed time is not run evidence, but a rusher can now physically shed protection.
+        if (!drive.Live)
+        {
+            Assert.Equal(PlayEndReason.Sack, drive.LastResult!.Event.Reason);
+            Assert.Single(drive.Match.History);
+            return;
+        }
+        Assert.Empty(drive.Match.History);
         Assert.False(drive.Execution.DefenseRuntime!.Current!.Observation.ConfirmedCarrier);
         Assert.Equal(4, drive.Execution.DefenseRuntime.Current.Decisions.Count(i => i.ActiveRusher));
         Assert.DoesNotContain(drive.Execution.DefenseRuntime.Current.Decisions, i => i.Kind == DefensiveIntentKind.Tackle);

@@ -37,7 +37,8 @@ public sealed class ReceiverUpdateController
         PlayManager playManager,
         float dt,
         Action<Entity> clampToField, BackfieldController? backfield = null,
-        IReadOnlyList<Blocker>? blockers = null, bool suppressTurnBoost = false, DesignedOffenseController? design = null)
+        IReadOnlyList<Blocker>? blockers = null, bool suppressTurnBoost = false, DesignedOffenseController? design = null,
+        float sprintFraction = 1f)
     {
         var exchange = backfield ?? _backfield;
         if (backfield == null) exchange.Update(playManager.SelectedPlay, ball, qb, receivers, dt);
@@ -94,7 +95,7 @@ public sealed class ReceiverUpdateController
 
             if (receiver == controlledReceiver)
             {
-                UpdateControlledReceiver(receiver, inputDir, sprint, isRunPlayWithRb, suppressTurnBoost);
+                UpdateControlledReceiver(receiver, inputDir, sprint ? sprintFraction : 0, isRunPlayWithRb, suppressTurnBoost);
                 continue;
             }
 
@@ -127,9 +128,9 @@ public sealed class ReceiverUpdateController
         return isRunPlayWithRb || isBallHeldByReceiver;
     }
 
-    private static void UpdateControlledReceiver(Receiver receiver, Vector2 inputDir, bool sprint, bool isRunPlayWithRb, bool suppressTurnBoost)
+    private static void UpdateControlledReceiver(Receiver receiver, Vector2 inputDir, float sprintFraction, bool isRunPlayWithRb, bool suppressTurnBoost)
     {
-        float carrierSpeed = sprint ? receiver.Speed * 1.15f : receiver.Speed;
+        float carrierSpeed = receiver.Speed * (1f + .15f * sprintFraction);
         if (isRunPlayWithRb && receiver.IsRunningBack)
         {
             carrierSpeed *= 1.08f;

@@ -44,7 +44,9 @@ public sealed class Cover3DeepCarryTests
         var intent = runtime.Current!.Decisions.Single(d => d.Actor == corner.Slot);
         Assert.True(deep.Position.Y > 100);
         Assert.Equal(new ReceiverId(deep.Index), intent.Primary);
-        Assert.True(intent.Target.Y >= deep.Position.Y);
+        var observed = runtime.Current.Observation.Receivers.Single(r => r.Id == intent.Primary);
+        if (CoverageLeverage.MovingDownfield(observed)) Assert.True(intent.Target.Y >= deep.Position.Y);
+        else Assert.True(intent.Target.Y < deep.Position.Y); // A settled deep route should be contested from the ball side.
         Assert.True(corner.Position.Y > 90, $"Corner stayed at {corner.Position} while the receiver reached {deep.Position}.");
     }
 }

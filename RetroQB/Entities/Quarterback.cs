@@ -34,9 +34,10 @@ public sealed class Quarterback : Entity
         return color.R > 180 && color.G < 120 && color.B < 120;
     }
 
-    public void ApplyInput(Vector2 inputDir, bool sprinting, bool aimMode, float dt)
+    public void ApplyInput(Vector2 inputDir, bool sprinting, bool aimMode, float dt, float sprintFraction = 1f)
     {
-        float maxSpeed = sprinting ? TeamAttributes.GetQbSprintSpeed() : TeamAttributes.GetQbMaxSpeed();
+        float maxSpeed = TeamAttributes.GetQbMaxSpeed();
+        if (sprinting) maxSpeed += (TeamAttributes.GetQbSprintSpeed() - maxSpeed) * sprintFraction;
         if (aimMode)
         {
             maxSpeed *= 0.55f;

@@ -94,7 +94,11 @@ public sealed partial class CoverageCoordinator
                 ruleId = rule.LockAll || _verticalLocks.Contains(id) ? rule.VerticalRule
                     : _shortReads.GetValueOrDefault(id) == ReleaseDirection.Inward ? rule.ShallowRule
                     : _shortReads.GetValueOrDefault(id) == ReleaseDirection.Outward ? rule.OutRule : rule.VerticalRule;
-                target = r.Position + r.Velocity * DefensiveTuning.ProjectionSeconds + new Vector2(r.Position.X < _plan.Surface.CenterX ? .6f : -.6f, _verticalLocks.Contains(id) ? 3 : 1.5f);
+                bool help = jobs.Any(j => j.Key != actor && j.Value.Deep && _states[j.Key].Primary == null && _states[j.Key].Helping == r.Id
+                    && MayHelp(j.Value, r) && actors[j.Key].Position.Y >= r.Position.Y
+                    && Reachable(actors[j.Key], r, _zones[j.Key], human == j.Key));
+                target = CoverageLeverage.Target(r, frame.Visible.Quarterback,
+                    r.Position.X < _plan.Surface.CenterX ? 1 : -1, protectTop: true, reachableHelp: help);
                 state.Helping = null; kind = DefensiveIntentKind.Leverage;
                 reason = _verticalLocks.Contains(id) ? "MatchedActorLock;SurvivesLaterCuts" : "ProvisionalOwner;RetainUntilAccepted";
                 if (_shortReads.ContainsKey(id) && actor == rule.InitialOwner)

@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         configuration: [Debug, Release]
 
@@ -24,10 +25,19 @@ jobs:
         dotnet-version: 10.0.x
 
     - name: Restore dependencies
-      run: dotnet restore
+      run: dotnet restore RetroQB.sln
 
     - name: Build
-      run: dotnet build --no-restore -c ${{ matrix.configuration }}
+      run: dotnet build RetroQB.sln --no-restore -c ${{ matrix.configuration }}
 
-    - name: Test
+    # The full regression suite exercises defense engines available only in Debug.
+    - name: Run regression tests
+      if: matrix.configuration == 'Debug'
       run: dotnet test tests/RetroQB.Tests/RetroQB.Tests.csproj --no-build -c ${{ matrix.configuration }}
+
+    # Production-compatible Release checks from docs/offensive-improvements-final-review.md.
+    - name: Test production gameplay
+      if: matrix.configuration == 'Release'
+      run: >-
+        dotnet test tests/RetroQB.Tests/RetroQB.Tests.csproj --no-build -c Release
+        --filter "FullyQualifiedName~OffensiveIntegrationTests|FullyQualifiedName~OffensivePassingTests|FullyQualifiedName~DesignedOffenseTests|FullyQualifiedName~NormalTimedGameTests|FullyQualifiedName~FullMatchTests|FullyQualifiedName~FieldGoalTests|FullyQualifiedName~HalvesAndSpecialTeamsTests|FullyQualifiedName~TimedSeasonTests"

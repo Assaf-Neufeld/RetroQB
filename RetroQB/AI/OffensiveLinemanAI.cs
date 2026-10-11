@@ -116,6 +116,12 @@ public static class OffensiveLinemanAI
         Vector2 pushDir = BlockingUtils.SafeNormalize(target.Position - blocker.Position);
         float overlap = contactRange - distance;
         float blockMultiplier = GetOlBlockStrength(blocker, target);
+        bool passRush = !assignment.IsRunBlock && target.IsRusher;
+        if (passRush) target.PassRush.Contact(blockMultiplier);
+        float rushHold = passRush ? target.PassRush.HoldScale : 1f;
+        // Recovery from behind cannot hold a rusher as firmly as a square pass set.
+        bool beaten = passRush && target.Position.Y < blocker.Position.Y - .5f;
+        if (beaten) rushHold = MathF.Min(rushHold, .25f);
         float holdStrength = runBlockingBoost ? Constants.BlockHoldStrength * 1.6f : Constants.BlockHoldStrength;
         float overlapBoost = runBlockingBoost ? 9f : 6f;
         holdStrength *= blockMultiplier * doubleTeamEffectiveness;
@@ -127,7 +133,7 @@ public static class OffensiveLinemanAI
             holdStrength *= shedScale;
             overlapBoost *= shedScale;
         }
-        target.Position += pushDir * (holdStrength + overlap * overlapBoost) * dt;
+        target.Position += pushDir * (holdStrength + overlap * overlapBoost) * rushHold * dt;
         
         // Only drive forward on run plays
         if (assignment.IsRunBlock)
@@ -143,7 +149,7 @@ public static class OffensiveLinemanAI
             float lateralDir = Math.Sign(target.Position.X - centerX);
             if (lateralDir == 0) lateralDir = Math.Sign(blocker.Position.X - centerX);
             float lateralPush = target.PositionRole == DefensivePosition.DE ? 1.4f : 0.8f;
-            target.Position += new Vector2(lateralDir * lateralPush, -0.4f) * dt;
+            target.Position += new Vector2(lateralDir * lateralPush, -0.4f) * rushHold * dt;
         }
         float baseSlow = runBlockingBoost ? 0.05f : 0.12f;
         // DEs get extra slowdown when contacted — OL should neutralize their speed advantage
@@ -159,7 +165,8 @@ public static class OffensiveLinemanAI
         {
             baseSlow *= 0.45f;
         }
-        target.Velocity *= BlockingUtils.GetDefenderSlowdown(blockMultiplier, baseSlow);
+        target.Velocity *= MathF.Max(BlockingUtils.GetDefenderSlowdown(blockMultiplier, baseSlow),
+            beaten ? .92f : passRush ? target.PassRush.SpeedRetention : 0);
         blocker.Velocity *= 0.25f;
     }
 

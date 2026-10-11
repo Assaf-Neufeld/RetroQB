@@ -97,7 +97,8 @@ public sealed class DefensiveRuntime
             if (chosen != null)
             {
                 allocatedHelp.Add(chosen.Id);
-                target = Project(chosen, .6f) + new Vector2(0, deep ? 3 : 1);
+                target = deep ? Project(chosen, .35f) + new Vector2(0, 2)
+                    : CoverageLeverage.Target(chosen, sighting.Quarterback, 0, protectTop: false);
                 if (deep)
                 {
                     target.Y = MathF.Max(assignment.Alignment.Y, target.Y);
@@ -133,11 +134,12 @@ public sealed class DefensiveRuntime
             {
                 var receiver = frame.Receivers.Single(r => r.Id == state.Primary);
                 bool help = decisions.Values.Any(i => i.Helping == receiver.Id && i.Kind == DefensiveIntentKind.Help
+                    && Plan.Assignments.Single(a => a.ActorId == i.Actor).Pass is HelpResponsibility
+                        { Role: HelperRole.DeepLeft or HelperRole.DeepMiddle or HelperRole.DeepRight }
                     && i.Reason != "UnreachableJump;RetainLowArea"
                     && ReachableHelp(sighting.Defenders.Single(d => d.Id == i.Actor), receiver));
                 float side = receiver.Position.X < Plan.Surface.CenterX ? 1 : -1;
-                float cushion = help ? 1.25f : 3f;
-                Vector2 target = Project(receiver, DefensiveTuning.ProjectionSeconds) + new Vector2(side * .6f, cushion);
+                Vector2 target = CoverageLeverage.Target(receiver, sighting.Quarterback, side, protectTop: true, reachableHelp: help);
                 string reason = help ? "ReachableHelp;InsideLeverage" : "NoReachableHelp;ProtectOwnTop";
                 string rule = Plan.Call.Shell == ManShell.Zero ? "MAN-01" : Plan.Call.Shell == ManShell.TwoHigh ? "MAN-04" : "MAN-02";
                 var kind = DefensiveIntentKind.Leverage;

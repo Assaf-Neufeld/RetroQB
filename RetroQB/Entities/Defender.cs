@@ -76,6 +76,8 @@ public sealed class Defender : Entity
     /// </summary>
     public int ActiveBlockersCount { get; set; }
 
+    internal RetroQB.Gameplay.Controllers.PassRushContest PassRush { get; } = new();
+
     public Defender(Vector2 position, DefensivePosition role, DefenderSlot slot, DefensiveTeamAttributes? teamAttributes = null)
         : base(position, Constants.DefenderRadius, role.ToString(), teamAttributes?.PrimaryColor ?? Palette.Red)
     {

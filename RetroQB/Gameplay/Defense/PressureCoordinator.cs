@@ -58,7 +58,7 @@ public sealed partial class PressureCoordinator
                     boundary = Math.Clamp(boundary, Constants.DefenderRadius, Constants.FieldWidth - Constants.DefenderRadius);
                     if (state.Stall >= .55f && actor.Position.Y > qb.Y && actor.Id != human)
                     {
-                        state.Width = MathF.Min(9, state.Width + 2.5f); state.Widening = true;
+                        state.Width = MathF.Min(4, state.Width + 1.5f); state.Widening = true;
                         state.Stall = 0; state.BestDistance = float.PositiveInfinity;
                     }
                     if (state.Widening && (actor.Position.X - boundary) * side >= -.5f) state.Widening = false;
