@@ -63,16 +63,16 @@ public sealed class DefensivePlayRenderer
             if (!drive.Live && replay == null && (displayedPlan.Pressure.Entries.Count > 4 || displayedPlan.Call.Zone == Gameplay.Defense.SpotZoneFamily.Cover3 || displayedPlan.Call.Id == "def.cover1")) Text("Q/E: variant   X: pressure side", 20, 790);
         }
         if (displayedPlan != null && !drive.Live && replay == null) Text($"H: personnel ({drive.PersonnelSelection})\nJ: front", 20, 830);
-        Raylib.DrawText("WASD / arrows: move\nC: timeout    P: pause\nF: replay     Esc: close", 20, 700, 17, Palette.White);
+        Raylib.DrawText("WASD / arrows: move\nP: pause\nF: replay     Esc: close", 20, 700, 17, Palette.White);
         int right = Raylib.GetScreenWidth() - 310;
         int seconds = (int)Math.Ceiling(clock.RemainingSeconds);
         Raylib.DrawText($"Q{clock.Quarter}  {seconds / 60:00}:{seconds % 60:00}", right, 35, 25, Palette.Gold);
         Raylib.DrawText($"Play clock: {Math.Ceiling(clock.PlaySeconds):0}\nSnap in: {session.SnapRemaining:0.0}s", right, 85, 20, Palette.White);
         Raylib.DrawText($"{drive.Match.User.Definition.Name}  {drive.Match.User.Score}\n{drive.Match.Opponent.Definition.Name}  {drive.Match.Opponent.Score}", right, 170, 21, Palette.White);
-        Raylib.DrawText($"CPU BALL\nDown {drive.Match.Series.Down} | {drive.Match.Series.Distance:0.#} to go\nCPU own {drive.Match.Series.OwnYardLine:0.#}\nTimeouts: {clock.Timeouts(drive.Match.User.Definition.Id)} / {clock.Timeouts(drive.Match.Opponent.Definition.Id)}", right, 270, 20, Palette.White);
+        Raylib.DrawText($"CPU BALL\nDown {drive.Match.Series.Down} | {drive.Match.Series.Distance:0.#} to go\nCPU own {drive.Match.Series.OwnYardLine:0.#}", right, 270, 20, Palette.White);
         string status = failure ?? drive.SelectionRejection ?? (replay != null ? "REPLAY" : clock.Suspension != ClockSuspension.None ? "PAUSED"
             : drive.Complete ? "DRIVE OVER" : drive.Live ? "LIVE" : drive.LastResult != null ? "PLAY OVER"
-            : clock.StopReason == ClockStopReason.Timeout ? "TIMEOUT" : clock.StopReason == ClockStopReason.DelayOfGame ? "DELAY OF GAME" : "CHOOSE YOUR CALL");
+            : clock.StopReason == ClockStopReason.DelayOfGame ? "DELAY OF GAME" : "CHOOSE YOUR CALL");
         Text(status, right, 415);
         if (drive.LastResult != null) Text(drive.LastResult.Event.Reason.ToString(), right, 485);
         Raylib.DrawText("Gold ring: your linebacker\nRed: rush   Blue: zone/match\nWhite: man assignment", right, 570, 16, Palette.White);

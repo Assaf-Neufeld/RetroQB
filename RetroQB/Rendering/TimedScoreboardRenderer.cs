@@ -30,7 +30,7 @@ public sealed class TimedScoreboardRenderer
         }
         int seconds = (int)Math.Ceiling(clock.RemainingSeconds);
         bool running = clock.Reason == ClockStopReason.Running && clock.Suspension == ClockSuspension.None
-            && clock.Phase is ClockPhase.PreSnap or ClockPhase.LivePlay && !clock.IsOvertime;
+            && clock.Phase is ClockPhase.PreSnap or ClockPhase.LivePlay or ClockPhase.Result && !clock.IsOvertime;
         bool lowTime = running && seconds is > 0 and <= 30;
         bool criticalTime = lowTime && seconds <= 10;
         if (!running || seconds > 10 || frame != null) _lastBeepSecond = -1;
@@ -68,7 +68,6 @@ public sealed class TimedScoreboardRenderer
             content.Line($"DOWN {down} | {distance:0.#} TO GO");
             content.Line("BALL: " + YardSpot(match, offenseId, yard), Palette.Muted, layout.Hint);
         }
-        Value("TIMEOUTS", $"YOU {clock.UserTimeouts} | CPU {clock.OpponentTimeouts}", Palette.Muted);
         content.Section("MATCH STATE");
         content.Wrapped(MatchHudPresentation.Status(session), Palette.White, 2, layout.Hint);
         if (frame != null)

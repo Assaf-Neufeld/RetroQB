@@ -48,7 +48,7 @@ public sealed class MatchClock
     public ClockTick Advance(double dt)
     {
         if (!double.IsFinite(dt) || dt < 0) throw new ArgumentOutOfRangeException(nameof(dt));
-        if (Suspension != ClockSuspension.None || Phase is ClockPhase.Result or ClockPhase.PeriodBreak or ClockPhase.Finished)
+        if (Suspension != ClockSuspension.None || Phase is ClockPhase.PeriodBreak or ClockPhase.Finished)
             return default;
         bool expiry = false;
         // Stop at the first pre-snap boundary even when a caller supplies a large time step.
@@ -88,7 +88,8 @@ public sealed class MatchClock
         if (Phase != ClockPhase.LivePlay) throw new InvalidOperationException("No live play to end.");
         _runAfterResult = !stopsClock && !PendingPeriodEnd;
         Phase = ClockPhase.Result;
-        StopReason = PendingPeriodEnd ? ClockStopReason.PeriodExpired : ClockStopReason.ResultPresentation;
+        StopReason = PendingPeriodEnd ? ClockStopReason.PeriodExpired
+            : _runAfterResult ? ClockStopReason.Running : ClockStopReason.ResultPresentation;
     }
 
     public bool ReadyForNextPlay()

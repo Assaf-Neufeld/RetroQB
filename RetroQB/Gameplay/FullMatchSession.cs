@@ -45,8 +45,7 @@ public sealed class FullMatchSession
     public StrategyContext Context()
         => new(Clock.RegulationPeriods == 2 ? Clock.Quarter * 2 : Clock.Quarter, Clock.RemainingSeconds, Clock.IsOvertime, Match.Offense.Score - Match.Defense.Score,
             Match.Series.Down, Match.Series.OwnYardLine, Match.Series.Distance, Clock.Timeouts(Match.Defense.Definition.Id),
-            Clock.PlaySeconds, Clock.StopReason == ClockStopReason.Running
-                || Drive.LastResult is { StopsClock: false } && Clock.StopReason == ClockStopReason.ResultPresentation);
+            Clock.PlaySeconds, Clock.StopReason == ClockStopReason.Running);
 
     private void Prepare()
     {
@@ -168,6 +167,10 @@ public sealed class FullMatchSession
         }
         if (Drive.LastResult != null || Clock.Phase == ClockPhase.PeriodBreak)
         {
+            int resultPeriod = Clock.Quarter;
+            Timed.Advance(dt);
+            if (Timed.Finished) return;
+            if (Clock.Quarter != resultPeriod) return; // Show a newly reached break before accepting Space.
             _presentation += dt;
             // A change of possession or a period break gives the player time to read the result.
             bool summary = Drive.LastResult?.DriveEnded == true || Clock.Phase == ClockPhase.PeriodBreak;

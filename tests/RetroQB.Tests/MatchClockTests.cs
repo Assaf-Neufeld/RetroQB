@@ -23,18 +23,20 @@ public sealed class MatchClockTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public void CLOCK03_ResultPresentationFreezesThenUsesCorrectRestart(bool stops)
+    public void CLOCK03_ResultPresentationAndNextPlayFollowClockStoppage(bool stops)
     {
         var clock = new MatchClock("u", "o", 60);
         clock.Advance(3); // Pre-snap at a stopped clock.
         Assert.Equal(60, clock.RemainingSeconds);
         clock.TrySnap(); clock.Advance(2); clock.EndPlay(stops);
         clock.Advance(10);
-        Assert.Equal(58, clock.RemainingSeconds);
+        Assert.Equal(stops ? 58 : 48, clock.RemainingSeconds);
+        Assert.Equal(17, clock.PlaySeconds); // Result display never consumes the preparation timer.
+        Assert.Equal(stops ? ClockStopReason.ResultPresentation : ClockStopReason.Running, clock.StopReason);
         Assert.True(clock.ReadyForNextPlay());
         Assert.False(clock.ReadyForNextPlay());
         clock.Advance(3);
-        Assert.Equal(stops ? 58 : 55, clock.RemainingSeconds);
+        Assert.Equal(stops ? 58 : 45, clock.RemainingSeconds);
         Assert.Equal(17, clock.PlaySeconds);
     }
 

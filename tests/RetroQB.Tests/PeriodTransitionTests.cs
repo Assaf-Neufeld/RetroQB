@@ -20,10 +20,10 @@ public sealed class PeriodTransitionTests
         {
             var game = Create(cpu);
             End(game, reason, spot);
-            game.Advance(100);
-            Assert.Equal(10, game.Clock.RemainingSeconds);
+            game.Advance(.5);
+            Assert.Equal(running ? 9.5 : 10, game.Clock.RemainingSeconds);
             game.Continue(); game.Advance(1);
-            Assert.Equal(running ? 9 : 10, game.Clock.RemainingSeconds);
+            Assert.Equal(running ? 8.5 : 10, game.Clock.RemainingSeconds);
         }
     }
 

@@ -137,7 +137,7 @@ internal static class MatchPlayPanelRenderer
     internal static string Controls(FullMatchSession session, bool defending, bool acceptResult = false)
     {
         if (session.Replay.CurrentFrame != null) return "Space / F: return\nEsc: pause | Tab: statistics";
-        const string common = "WASD/arrows: move | Shift: sprint\nC: timeout | Esc: pause\nTab: stats | F: replay | Z: restart";
+        const string common = "WASD/arrows: move | Shift: sprint\nEsc: pause\nTab: stats | F: replay | Z: restart";
         if (session.Timed.Finished) return (acceptResult ? "Enter: accept result\n" : "") + "Tab: stats | F: replay | Z: restart";
         if (session.Drive.LastResult != null || session.Clock.Phase == ClockPhase.PeriodBreak)
             return "Space: continue | F: replay\nTab: statistics | Esc: pause\nZ: restart";
@@ -151,7 +151,7 @@ internal static class MatchPlayPanelRenderer
                 KickPhase.Power => "Space: lock power\n",
                 KickPhase.Accuracy => "Space: lock accuracy / kick\n",
                 _ => ""
-            }) + "C: timeout | Esc: pause\nTab: stats | Z: restart";
+            }) + "Esc: pause\nTab: stats | Z: restart";
         if (session.Drive.Live) return (!defending && session.Action == MatchAction.Scrimmage
             && session.Drive.Plays.SelectedPlay.Family == PlayType.Pass ? "1-5: throw to receiver\n" : "") + common;
         if (session.Action == MatchAction.Kneel) return "Space: kneel\n1-9/0 or Q-P: cancel kneel\n" + common;

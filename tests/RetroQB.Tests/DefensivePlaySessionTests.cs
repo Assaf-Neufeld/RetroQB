@@ -6,6 +6,29 @@ namespace RetroQB.Tests;
 
 public sealed class DefensivePlaySessionTests
 {
+    [Theory]
+    [InlineData(PlayEndReason.Tackle, false)]
+    [InlineData(PlayEndReason.Sack, false)]
+    [InlineData(PlayEndReason.Incomplete, true)]
+    [InlineData(PlayEndReason.PassDefended, true)]
+    [InlineData(PlayEndReason.OutOfBounds, true)]
+    public void ResultClockFollowsPlayEndingOnDefense(PlayEndReason reason, bool stops)
+    {
+        var drive = new DefensiveDrive(new ScriptedInput(), 101);
+        var session = new DefensivePlaySession(drive, 101);
+        Assert.True(drive.Snap());
+        drive.ResolveSpecial(reason, 21);
+        double before = session.Clock.RemainingSeconds;
+        session.Update(.5f);
+        Assert.Equal(stops ? before : before - .5, session.Clock.RemainingSeconds);
+        Assert.Equal(ClockPhase.Result, session.Clock.Phase);
+        session.Update(.75f);
+        Assert.Equal(stops ? before : before - 1.25, session.Clock.RemainingSeconds);
+        Assert.Equal(ClockPhase.PreSnap, session.Clock.Phase);
+        session.Update(.25f);
+        Assert.Equal(stops ? before : before - 1.5, session.Clock.RemainingSeconds);
+    }
+
     [Fact]
     public void TIME01_BrowsingCannotChangeCpuActorsCallOrDeadline()
     {

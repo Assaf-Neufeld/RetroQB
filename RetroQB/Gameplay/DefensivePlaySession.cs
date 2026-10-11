@@ -47,6 +47,8 @@ public sealed class DefensivePlaySession
         if (Drive.Live) { Drive.Update(dt); return; }
         if (Drive.LastResult != null)
         {
+            Drive.Timed.Advance(dt);
+            if (Drive.Complete) return;
             _resultSeconds += dt;
             if (_resultSeconds >= 1.25 && Drive.Continue()) { _resultSeconds = 0; SetDeadline(); }
             return;

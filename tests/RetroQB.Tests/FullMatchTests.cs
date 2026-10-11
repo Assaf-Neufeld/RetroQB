@@ -28,6 +28,74 @@ public sealed class FullMatchTests
     }
     private static void Continue(FullMatchSession s) => s.Update(1.3f, new(Ready: true));
 
+    [Theory]
+    [InlineData(PlayEndReason.Tackle, false, false)]
+    [InlineData(PlayEndReason.Tackle, false, true)]
+    [InlineData(PlayEndReason.Sack, false, false)]
+    [InlineData(PlayEndReason.Sack, false, true)]
+    [InlineData(PlayEndReason.Incomplete, true, false)]
+    [InlineData(PlayEndReason.Incomplete, true, true)]
+    [InlineData(PlayEndReason.PassDefended, true, false)]
+    [InlineData(PlayEndReason.PassDefended, true, true)]
+    [InlineData(PlayEndReason.OutOfBounds, true, false)]
+    [InlineData(PlayEndReason.OutOfBounds, true, true)]
+    public void PlayEndingControlsClockDuringResultAndNextPreparation(PlayEndReason reason, bool stops, bool cpu)
+    {
+        var s = New(cpu: cpu);
+        End(s, reason, 21);
+        double before = s.Clock.RemainingSeconds;
+        double playSeconds = s.Clock.PlaySeconds;
+        s.Update(.5f);
+        Assert.Equal(ClockPhase.Result, s.Clock.Phase);
+        Assert.Equal(stops ? before : before - .5, s.Clock.RemainingSeconds);
+        Assert.Equal(playSeconds, s.Clock.PlaySeconds);
+        s.Update(.75f);
+        Assert.Equal(ClockPhase.PreSnap, s.Clock.Phase);
+        Assert.Equal(stops ? before : before - 1.25, s.Clock.RemainingSeconds);
+        s.Update(.25f);
+        Assert.Equal(stops ? before : before - 1.5, s.Clock.RemainingSeconds);
+
+        // A later inbounds play restarts time even after an incompletion or sideline stop.
+        End(s, PlayEndReason.Tackle, 22);
+        before = s.Clock.RemainingSeconds;
+        s.Update(.5f);
+        Assert.Equal(before - .5, s.Clock.RemainingSeconds);
+    }
+
+    [Fact]
+    public void RunningResultCanExpirePeriodWithoutSkippingBreakOrResolvingTwice()
+    {
+        var s = New(seconds: .5);
+        End(s, PlayEndReason.Tackle, 21);
+        s.Update(.75f);
+        Assert.Equal(2, s.Clock.Quarter);
+        Assert.Equal(ClockPhase.PeriodBreak, s.Clock.Phase);
+        Assert.Single(s.Match.History);
+        Assert.Equal(.5, s.Clock.RemainingSeconds);
+        s.Update(10);
+        Assert.Equal(ClockPhase.PeriodBreak, s.Clock.Phase);
+        Assert.Equal(.5, s.Clock.RemainingSeconds);
+        Continue(s);
+        Assert.Equal(ClockPhase.PreSnap, s.Clock.Phase);
+        Assert.Equal(ClockStopReason.UntilSnap, s.Clock.StopReason);
+    }
+
+    [Fact]
+    public void RunningResultCanFinishRegulationWhilePauseStillFreezesTime()
+    {
+        var s = New(cpu: true, seconds: .5);
+        s.Match.User.Score = 7;
+        s.Clock.StartPeriod(4); s.Timed.Continue();
+        End(s, PlayEndReason.Tackle, 21);
+        s.Update(5, new(Pause: true));
+        Assert.Equal(.5, s.Clock.RemainingSeconds);
+        Assert.False(s.Timed.Finished);
+        s.Update(.75f, new(Pause: true));
+        Assert.True(s.Timed.Finished);
+        Assert.Equal(s.Match.User.Definition.Id, s.Timed.WinnerId);
+        Assert.Single(s.Match.History);
+    }
+
     [Fact]
     public void MATCH01_TouchdownStopAndPossessionChangesKeepTeamIdentity()
     {
