@@ -37,8 +37,8 @@ public static class OffensiveTeamPresets
     public static OffensiveTeamAttributes Lightning => CreateTeam(
         name: "Lightning",
         description: "Elite aerial attack; fragile defense",
-        primaryColor: new Color(150, 90, 220, 255),
-        secondaryColor: new Color(84, 44, 140, 255),
+        primaryColor: new Color(248, 226, 100, 255),
+        secondaryColor: new Color(34, 48, 88, 255),
         skills: new OffensiveTeamSkills
         {
             RbPower = 0.28f,
@@ -77,8 +77,8 @@ public static class OffensiveTeamPresets
     public static OffensiveTeamAttributes Phantoms => CreateTeam(
         name: "Phantoms",
         description: "Coverage stars; short-pass offense",
-        primaryColor: new Color(92, 188, 208, 255),
-        secondaryColor: new Color(24, 90, 118, 255),
+        primaryColor: new Color(138, 114, 218, 255),
+        secondaryColor: new Color(62, 38, 82, 255),
         skills: new OffensiveTeamSkills
         {
             RbPower = 0.32f,
@@ -158,7 +158,7 @@ public static class OffensiveTeamPresets
         name: "Mustangs",
         description: "Fast rushing attack; soft coverage",
         primaryColor: new Color(42, 164, 148, 255),
-        secondaryColor: new Color(16, 82, 78, 255),
+        secondaryColor: new Color(230, 180, 90, 255),
         skills: new OffensiveTeamSkills
         {
             RbPower = 0.78f,
@@ -177,8 +177,8 @@ public static class OffensiveTeamPresets
     public static OffensiveTeamAttributes Bombers => CreateTeam(
         name: "Bombers",
         description: "Accurate deep passing and pressure; solid across the roster",
-        primaryColor: new Color(78, 94, 184, 255),
-        secondaryColor: new Color(30, 38, 92, 255),
+        primaryColor: new Color(42, 54, 88, 255),
+        secondaryColor: new Color(190, 120, 72, 255),
         skills: new OffensiveTeamSkills
         {
             RbPower = 0.65f,
@@ -197,8 +197,8 @@ public static class OffensiveTeamPresets
     public static OffensiveTeamAttributes Sentinels => CreateTeam(
         name: "Sentinels",
         description: "Coverage and protection; slow offense",
-        primaryColor: new Color(174, 118, 68, 255),
-        secondaryColor: new Color(88, 54, 30, 255),
+        primaryColor: new Color(204, 164, 96, 255),
+        secondaryColor: new Color(76, 48, 28, 255),
         skills: new OffensiveTeamSkills
         {
             RbPower = 0.50f,
@@ -232,7 +232,7 @@ public static class OffensiveTeamPresets
     public static OffensiveTeamAttributes Vipers => CreateTeam(
         name: "Vipers",
         description: "Elite passing and pressure; vulnerable to a patient run game",
-        primaryColor: new Color(138, 42, 190, 255),
+        primaryColor: new Color(216, 48, 170, 255),
         secondaryColor: new Color(54, 80, 28, 255),
         skills: new OffensiveTeamSkills
         {

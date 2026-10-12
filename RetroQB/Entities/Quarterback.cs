@@ -1,5 +1,4 @@
 using System.Numerics;
-using Raylib_cs;
 using RetroQB.Core;
 
 namespace RetroQB.Entities;
@@ -14,24 +13,10 @@ public sealed class Quarterback : Entity
     public OffensiveTeamAttributes TeamAttributes { get; }
 
     public Quarterback(Vector2 position, OffensiveTeamAttributes? teamAttributes = null) 
-        : base(position, Constants.QbRadius, "QB", ResolveQbColor(teamAttributes))
+        : base(position, Constants.QbRadius, "QB", (teamAttributes ?? OffensiveTeamAttributes.Default).GetUniformColor())
     {
         TeamAttributes = teamAttributes ?? OffensiveTeamAttributes.Default;
         IsStarPlayer = TeamAttributes.Roster.Quarterback.IsStarPlayer;
-        Color = ResolveQbColor(TeamAttributes);
-    }
-
-    private static Color ResolveQbColor(OffensiveTeamAttributes? teamAttributes)
-    {
-        var color = teamAttributes?.PrimaryColor ?? Palette.QB;
-        return IsDefenseRed(color) ? Palette.QB : color;
-    }
-
-    private static bool IsDefenseRed(Color color)
-    {
-        // Check if color is "reddish" enough to be confused with defense red
-        // Defense red is around (220, 70, 60) - we detect similar reds
-        return color.R > 180 && color.G < 120 && color.B < 120;
     }
 
     public void ApplyInput(Vector2 inputDir, bool sprinting, bool aimMode, float dt, float sprintFraction = 1f)

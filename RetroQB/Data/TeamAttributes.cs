@@ -72,7 +72,7 @@ public sealed class OffensiveTeamAttributes : TeamAttributes
     public string Description { get; init; } = string.Empty;
 
     /// <summary>
-    /// Primary team color (used for QB and key UI accents).
+    /// Primary team color (used for key UI accents and primary-color uniforms).
     /// </summary>
     public Color PrimaryColor { get; init; } = Palette.QB;
 

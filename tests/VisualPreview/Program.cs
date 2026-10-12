@@ -212,7 +212,7 @@ static void RenderTeamUniforms(string output)
         int y = 136 + row++ * 65;
         Raylib.DrawRectangle(24, y - 22, 1232, 60, Palette.Field);
         Raylib.DrawText(team.Name, 40, y - 5, 18, Palette.White);
-        Color[] colors = [team.PrimaryColor, team.GetUniformColor(),
+        Color[] colors = [team.GetUniformColor(), team.GetUniformColor(),
             DefensiveTeamPresets.ScarletGuard.PrimaryColor, DefensiveTeamPresets.CrimsonRush.PrimaryColor,
             DefensiveTeamPresets.BloodlineBastion.PrimaryColor];
         for (int col = 0; col < colors.Length; col++)
