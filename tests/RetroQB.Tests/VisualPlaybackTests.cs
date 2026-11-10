@@ -20,13 +20,16 @@ public sealed class VisualPlaybackTests
         Assert.NotNull(kickoff.Drive.CompiledPlan);
         Assert.Equal(RetroQB.AI.MatchAction.Kickoff, kickoff.Action);
         Assert.False(FullMatchRenderer.ShowsScrimmageCoverage(kickoff));
-        Assert.DoesNotContain("switch defense", FullMatchRenderer.SidebarControls(kickoff, true));
-        Assert.DoesNotContain("throw", FullMatchRenderer.SidebarControls(kickoff, true));
+        var kickoffControls = FullMatchRenderer.SidebarControls(kickoff, true);
+        Assert.Contains("Space: Ready to receive", kickoffControls);
+        Assert.DoesNotContain("switch defense", kickoffControls);
+        Assert.DoesNotContain("throw", kickoffControls);
 
         var defense = new FullMatchSession(new RetroQB.Development.ScriptedInput(), 101, new(user, cpu, cpu.Id));
         Assert.True(FullMatchRenderer.ShowsScrimmageCoverage(defense));
         var controls = FullMatchRenderer.SidebarControls(defense, true);
-        foreach (string key in new[] { "1-9 / 0", "Q/E", "X:", "H:", "J:", "Space:" }) Assert.Contains(key, controls);
+        foreach (string key in new[] { "1-9 / 0", "Q: personnel", "W: front", "E: pressure", "R: flip side", "Space:" })
+            Assert.Contains(key, controls);
         Assert.DoesNotContain("throw", controls);
         Assert.True(defense.Drive.Snap());
         Assert.DoesNotContain("switch defense", FullMatchRenderer.SidebarControls(defense, true));
@@ -35,6 +38,7 @@ public sealed class VisualPlaybackTests
             new(user, cpu, user.Id, start: new(30, 4, 5)));
         Assert.True(punt.SelectAction(RetroQB.AI.MatchAction.Punt));
         Assert.False(FullMatchRenderer.ShowsScrimmageCoverage(punt));
+        Assert.Contains("Space: Punt", FullMatchRenderer.SidebarControls(punt, false));
     }
 
     [Theory]

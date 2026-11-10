@@ -67,15 +67,7 @@ public sealed class MenuRenderer
             contentY += 80;
         }
 
-        Raylib.DrawRectangle(contentX, contentY, panelWidth - 56, 54, new Color(8, 14, 22, 235));
-        Raylib.DrawRectangleLines(contentX, contentY, panelWidth - 56, 54, Palette.Gold);
-
-        string displayName = string.IsNullOrWhiteSpace(currentName) ? "_" : currentName;
-        Raylib.DrawText(displayName, contentX + 16, contentY + 14, 26, Palette.White);
-
-        string counter = $"{currentName.Length}/{Input.InputManager.MaxPlayerNameLength}";
-        int counterWidth = Raylib.MeasureText(counter, 14);
-        Raylib.DrawText(counter, panelX + panelWidth - 40 - counterWidth, contentY + 18, 14, new Color(130, 150, 170, 255));
+        DrawNameField(contentX, contentY, panelWidth - 56, currentName);
         contentY += 72;
 
         if (!string.IsNullOrWhiteSpace(message))
@@ -93,6 +85,18 @@ public sealed class MenuRenderer
 
         DrawLeaderboardPreview(panelX + 34, contentY, panelWidth - 68, leaderboardSummary.Entries);
 
+    }
+
+    internal static void DrawNameField(int x, int y, int width, string currentName)
+    {
+        Raylib.DrawRectangle(x, y, width, 54, new Color(8, 14, 22, 235));
+        Raylib.DrawRectangleLines(x, y, width, 54, Palette.Gold);
+
+        string counter = $"{currentName.Length}/{Input.InputManager.MaxPlayerNameLength}";
+        int counterWidth = Raylib.MeasureText(counter, 14);
+        Raylib.DrawText(counter, x + width - 12 - counterWidth, y + 18, 14, Palette.Muted);
+        string displayName = string.IsNullOrWhiteSpace(currentName) ? "_" : currentName;
+        GameplayHud.Text(displayName, x + 16, y + 14, width - counterWidth - 40, 26);
     }
 
     public void DrawNameConflict(int selectedTeamIndex, IReadOnlyList<OffensiveTeamAttributes> teams, string duplicateName)
@@ -196,7 +200,7 @@ public sealed class MenuRenderer
         Raylib.DrawText(selectHeader, panelX + (panelWidth - headerWidth) / 2, contentY, headerSize, Palette.Yellow);
         contentY += headerSize + (denseTeamLayout ? 8 : compactLayout ? 10 : 14);
 
-        string sortHint = "Ordered by score, down each column  /  UP-DOWN to select";
+        string sortHint = "Up / Down: choose a team";
         int sortHintSize = denseTeamLayout ? 11 : 12;
         int sortHintWidth = Raylib.MeasureText(sortHint, sortHintSize);
         Raylib.DrawText(sortHint, panelX + (panelWidth - sortHintWidth) / 2, contentY, sortHintSize, new Color(150, 172, 194, 255));
@@ -223,20 +227,16 @@ public sealed class MenuRenderer
 
             int rowX = teamAreaX + (i / teamRows) * columnWidth + 12;
             int rowWidth = columnWidth - 24;
-            int infoWidth = rowWidth;
             int chartX = rowX + 18;
-            int chartWidth = rowWidth - 30;
             int scoreWidth = denseTeamLayout ? 52 : compactLayout ? 74 : 82;
-            if (denseTeamLayout)
-            {
-                infoWidth = rowWidth - scoreWidth - 12;
-            }
+            int scoreX = rowX + rowWidth - scoreWidth - 4;
+            int statWidth = scoreX - chartX - 10;
 
             if (isSelected)
             {
                 // Selection highlight
-                Raylib.DrawRectangle(rowX - 4, teamY - 2, rowWidth + 8, teamLineHeight - 6, new Color(40, 50, 70, 200));
-                Raylib.DrawRectangleLines(rowX - 4, teamY - 2, rowWidth + 8, teamLineHeight - 6, team.PrimaryColor);
+                Raylib.DrawRectangle(rowX - 4, teamY - 2, rowWidth + 8, teamLineHeight - 2, new Color(40, 50, 70, 200));
+                Raylib.DrawRectangleLines(rowX - 4, teamY - 2, rowWidth + 8, teamLineHeight - 2, team.PrimaryColor);
                 
                 // Selection indicator arrow
                 Raylib.DrawText(">", rowX - 2, teamY + (denseTeamLayout ? 0 : compactLayout ? 1 : 4), denseTeamLayout ? 14 : compactLayout ? 16 : 18, Palette.Gold);
@@ -252,31 +252,21 @@ public sealed class MenuRenderer
             Raylib.DrawRectangleLines(swatchX + swatchSize + 4, swatchTop, swatchSize, swatchSize, new Color(80, 90, 100, 180));
 
             // Team info
-            string keyHint = string.Equals(team.Name, OffensiveTeamPresets.GoldenLegion.Name, StringComparison.OrdinalIgnoreCase)
-                ? "[G]"
-                : $"[{(i + 1) % 10}]";
             int keyX = swatchX + (denseTeamLayout ? 44 : compactLayout ? 50 : 56);
             int teamInfoY = teamY + (denseTeamLayout ? 2 : compactLayout ? 5 : 6);
             int titleFontSize = denseTeamLayout ? 15 : compactLayout ? 16 : 18;
             int subtitleFontSize = denseTeamLayout ? 11 : 12;
             Color subtitleColor = isSelected ? new Color(168, 190, 210, 255) : new Color(110, 130, 150, 255);
-            Raylib.DrawText(keyHint, keyX, teamInfoY, denseTeamLayout ? 13 : compactLayout ? 15 : 16, isSelected ? Palette.Cyan : new Color(100, 120, 140, 255));
+            if (i < Input.InputManager.TeamSelectionKeys.Length)
+                Raylib.DrawText($"[{Input.InputManager.TeamSelectionKeys[i]}]", keyX, teamInfoY,
+                    denseTeamLayout ? 13 : compactLayout ? 15 : 16, isSelected ? Palette.Cyan : Palette.Muted);
 
             int teamLineX = swatchX + (denseTeamLayout ? 78 : compactLayout ? 82 : 92);
-            int teamLineWidth = denseTeamLayout ? infoWidth - (teamLineX - rowX) - 10 : rowWidth - (teamLineX - rowX);
-            int fittedTitleFont = denseTeamLayout
-                ? GetFittedFontSize(team.Name, titleFontSize, teamLineWidth, 10)
-                : titleFontSize;
-            int fittedSubtitleFont = denseTeamLayout
-                ? GetFittedFontSize(team.Description, subtitleFontSize, teamLineWidth, 9)
-                : subtitleFontSize;
-            Raylib.DrawText(team.Name, teamLineX, teamInfoY, fittedTitleFont, textColor);
-            Raylib.DrawText(team.Description, teamLineX, teamInfoY + (denseTeamLayout ? 16 : 18), fittedSubtitleFont, subtitleColor);
+            GameplayHud.Text(team.Name, teamLineX, teamInfoY, scoreX - teamLineX - 10, titleFontSize, textColor);
+            GameplayHud.Text(team.Description, chartX, teamInfoY + (denseTeamLayout ? 16 : 18), statWidth, subtitleFontSize, subtitleColor);
 
-            int statWidth = Math.Max(116, chartWidth - scoreWidth - 8);
-            int scoreX = chartX + statWidth + 8;
-
-            DrawTeamStatBars(team, chartX, teamY + (denseTeamLayout ? 36 : compactLayout ? 26 : 32), statWidth, isSelected, denseTeamLayout);
+            int statsOffset = denseTeamLayout ? Math.Min(36, teamLineHeight - 23) : 36;
+            DrawTeamStatBars(team, chartX, teamY + statsOffset, statWidth, isSelected, denseTeamLayout);
             DrawTeamScore(team, scoreX, teamY + (denseTeamLayout ? 2 : compactLayout ? 6 : 8), scoreWidth, teamLineHeight - 10, isSelected, denseTeamLayout);
         }
 
@@ -288,7 +278,7 @@ public sealed class MenuRenderer
 
         var selected = TeamCatalog.Selectable.Single(t => t.Name == teams[selectedTeamIndex].Name);
         string controls1 = $"OFF {selected.OffenseScore}  /  DEF {selected.DefenseScore}  |  {RosterStars.Summary(selected)}";
-        string controls2 = "Press ENTER to start";
+        string controls2 = "Enter: View matchup";
         string controls3 = "Press G for secret team";
         string controls4 = string.IsNullOrEmpty(storageMessage)
             ? "Press L for leaderboard"
@@ -465,7 +455,7 @@ public sealed class MenuRenderer
         return fontSize;
     }
 
-    private static void DrawLeaderboardPreview(int x, int y, int width, IReadOnlyList<LeaderboardEntry> entries)
+    internal static void DrawLeaderboardPreview(int x, int y, int width, IReadOnlyList<LeaderboardEntry> entries)
     {
         const int previewHeight = 142;
         const int previewRowHeight = 26;

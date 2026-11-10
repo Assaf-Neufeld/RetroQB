@@ -72,6 +72,8 @@ public sealed class PlaytestFeedbackTests
         Assert.Equal(cpu.Name, summary.TeamName);
         Assert.Equal(4, summary.Plays); Assert.Equal(0, summary.Yards); Assert.Equal(0, summary.Points);
         Assert.Contains(user.Name, summary.Next);
+        Assert.Equal("Call your first play", summary.ContinueAction);
+        Assert.Equal(0, s.HandoffHighlight);
         double time = s.Clock.RemainingSeconds;
         s.Update(10);
         Assert.Equal(summary, CompletedDriveSummary.From(s));
@@ -79,5 +81,8 @@ public sealed class PlaytestFeedbackTests
         s.Update(0, new(Ready: true));
         Assert.Null(CompletedDriveSummary.From(s)); Assert.Equal(user.Id, s.Match.PossessionId);
         Assert.Equal(80, s.Match.Series.OwnYardLine); Assert.Equal(4, s.Match.History.Count);
+        Assert.Equal(1, s.HandoffHighlight);
+        s.Update(.65f);
+        Assert.Equal(0, s.HandoffHighlight);
     }
 }

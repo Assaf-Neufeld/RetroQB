@@ -31,6 +31,7 @@ public sealed class FullMatchSession
     public bool ShowStatistics => (Clock.Suspension & ClockSuspension.Statistics) != 0;
     public int SummaryOffset { get; private set; }
     public double PresentationSeconds => _presentation;
+    internal float HandoffHighlight { get; private set; }
     public bool IsHalftime => !Clock.IsOvertime && Clock.Phase == ClockPhase.PeriodBreak
         && Clock.Quarter == Clock.HalftimePeriod;
     public float? DelayPenaltyYards { get; private set; }
@@ -54,6 +55,7 @@ public sealed class FullMatchSession
     {
         Browser.Close();
         _presentation = _actionSeconds = 0; Kick = null; SpecialTeams = null; DelayPenaltyYards = null;
+        HandoffHighlight = 0;
         if (Timed.KickoffReceiverId != null && Clock.Phase == ClockPhase.PreSnap)
         {
             Timed.PrepareKickoff(); Drive.PrepareSpecialTeams(); Action = MatchAction.Kickoff;
@@ -120,6 +122,7 @@ public sealed class FullMatchSession
             return;
         }
         if (Clock.Suspension != ClockSuspension.None || Timed.Finished) return;
+        HandoffHighlight = Math.Max(0, HandoffHighlight - dt / .65f);
         if (DelayPenaltyYards != null)
         {
             // Acknowledging the penalty cannot also snap; the reset play clock starts next update.
@@ -183,7 +186,11 @@ public sealed class FullMatchSession
             _presentation += dt;
             // A change of possession or a period break gives the player time to read the result.
             bool summary = Drive.LastResult?.DriveEnded == true || Clock.Phase == ClockPhase.PeriodBreak;
-            if ((summary ? input.Ready : _presentation >= 1.25) && Drive.Continue()) Prepare();
+            if ((summary ? input.Ready : _presentation >= 1.25) && Drive.Continue())
+            {
+                Prepare();
+                if (summary) HandoffHighlight = 1;
+            }
             return;
         }
         if (Action == MatchAction.Kickoff && SpecialTeams != null)

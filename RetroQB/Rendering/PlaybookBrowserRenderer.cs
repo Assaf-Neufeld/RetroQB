@@ -9,9 +9,15 @@ public static class PlaybookBrowserRenderer
     {
         var layout = HudLayout.Current;
         GameplayHud.Panel(layout.Left, "FULL PLAYBOOK");
-        const string controls = "Up/Down: browse | PgUp/Dn: page\nHome/End: first/last | X: flip\nT: pass/run | ]: formation\nC: category | D: concept\nF: favorites | G: star/unstar\nEnter: select | L/Esc: close\nBackspace: reset filters";
-        var lines = GameplayHud.Wrap(controls, layout.PanelWidth - 28, layout.Hint);
-        int footerY = layout.ScreenHeight - 30 - (lines.Count + 2) * (layout.Hint + 4) - 24;
+        const string controls = "Up/Down: browse | PgUp/Dn: page\nHome/End: first/last | X: flip\nT: pass/run | ]: formation\nC: category | D: concept\nF: favorites | G: star/unstar\nL: close | Backspace: reset filters";
+        int textWidth = layout.PanelWidth - 28;
+        var primary = GameplayHud.Wrap(browser.Preview == null ? "Esc: Back" : "Enter: Call play | Esc: Back", textWidth, layout.Body);
+        var hints = GameplayHud.Wrap(controls, textWidth, layout.Hint);
+        var notices = new List<string>();
+        if (timed) notices.AddRange(GameplayHud.Wrap("Play clock runs while browsing.", textWidth, layout.Hint));
+        if (browser.Favorites.Status != "") notices.AddRange(GameplayHud.Wrap(browser.Favorites.Status, textWidth, layout.Hint));
+        int footerHeight = 12 + primary.Count * (layout.Body + 4) + (1 + hints.Count + notices.Count) * (layout.Hint + 4);
+        int footerY = layout.ScreenHeight - 24 - footerHeight;
         var content = new HudContent(layout.Left, layout, footerY - 4);
         content.Line("ACTIVE: " + active.Name, Palette.Muted, layout.Hint);
         content.Wrapped(browser.Filters, Palette.Muted, 3, layout.Hint);
@@ -20,7 +26,8 @@ public static class PlaybookBrowserRenderer
         for (int i = first; i < Math.Min(first + PlaybookBrowser.PageSize, browser.Results.Count); i++)
         {
             var call = browser.Results[i];
-            content.Row(browser.Favorites.Contains(call.Id) ? "*" : "", call.Name, i == browser.Cursor);
+            string? formation = browser.RepeatedNames.Contains(call.Name) ? FormationTag(call.Info.Formation) : null;
+            content.Row(browser.Favorites.Contains(call.Id) ? "*" : "", call.Name, i == browser.Cursor, detail: formation);
         }
         content.Section("PREVIEW");
         if (browser.Preview is { } preview)
@@ -34,8 +41,11 @@ public static class PlaybookBrowserRenderer
         else content.Wrapped("No matching calls. Reset filters or turn off Favorites.", Palette.Muted);
         var footer = new HudContent(layout.Left, layout) { Y = footerY };
         footer.Section("BROWSE CONTROLS");
-        foreach (string line in lines) footer.Line(line, Palette.Muted, layout.Hint);
-        footer.Wrapped(timed ? "Play clock runs while browsing." : "Enter selects the previewed call.", Palette.Orange, 2, layout.Hint);
-        if (browser.Favorites.Status != "") footer.Wrapped(browser.Favorites.Status, Palette.Orange, 2, layout.Hint);
+        foreach (string line in primary) footer.Line(line, Palette.Gold);
+        foreach (string line in hints) footer.Line(line, Palette.Muted, layout.Hint);
+        foreach (string line in notices) footer.Line(line, Palette.Orange, layout.Hint);
     }
+
+    private static string FormationTag(string formation) => formation.Replace("Singleback ", "SB ")
+        .Replace("Strong ", "Str ").Replace(" Right", " R").Replace(" Left", " L");
 }

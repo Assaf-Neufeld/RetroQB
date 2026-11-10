@@ -1,3 +1,4 @@
+using System.Numerics;
 using Raylib_cs;
 using RetroQB.Gameplay;
 
@@ -6,6 +7,16 @@ namespace RetroQB.Rendering;
 /// <summary>Common pixel HUD chrome and measured text, without per-screen font shrinking.</summary>
 internal static class GameplayHud
 {
+    public static void ControlRing(Vector2 world, float radius, float highlight = 0)
+    {
+        var point = Constants.WorldToScreen(world);
+        int x = (int)point.X, y = (int)point.Y;
+        Raylib.DrawCircleLines(x, y, radius, Palette.Gold);
+        if (highlight <= 0) return;
+        Raylib.DrawCircleLines(x, y, radius, Raylib.Fade(Palette.White, highlight));
+        Raylib.DrawCircleLines(x, y, radius + 2 + 5 * (1 - highlight), Raylib.Fade(Palette.Gold, highlight));
+    }
+
     public static void Panel(Rectangle rect, string title)
     {
         Raylib.DrawRectangleRec(new(rect.X + 4, rect.Y + 4, rect.Width, rect.Height), new(0, 0, 0, 110));
@@ -72,7 +83,7 @@ internal sealed class HudContent(Rectangle bounds, HudLayout layout, int? bottom
         Raylib.DrawLine(X, Y, X + Width, Y, Palette.PanelLine); Y += 6;
         Line(title, Palette.Muted, Hint);
     }
-    public void Row(string key, string text, bool selected, bool enabled = true)
+    public void Row(string key, string text, bool selected, bool enabled = true, string? detail = null)
     {
         if (Y + layout.RowHeight > Bottom) return;
         if (selected)
@@ -81,7 +92,15 @@ internal sealed class HudContent(Rectangle bounds, HudLayout layout, int? bottom
             Raylib.DrawRectangle(X - 4, Y - 1, 2, layout.RowHeight, Palette.Gold);
         }
         GameplayHud.Text(key, X + 2, Y + 1, 20, Hint, selected ? Palette.Gold : Palette.Muted);
-        GameplayHud.Text(text, X + 26, Y + 1, Width - 26, Body, !enabled ? Palette.Muted : selected ? Palette.Gold : Palette.White);
+        int nameOffset = key is "" or "*" ? 16 : 26;
+        int nameWidth = Width - nameOffset;
+        if (detail != null)
+        {
+            int detailWidth = Math.Min(Width * 2 / 5, Raylib.MeasureText(detail, Hint));
+            GameplayHud.Text(detail, X + Width - detailWidth, Y + 2, detailWidth, Hint, Palette.Muted);
+            nameWidth -= detailWidth + 8;
+        }
+        GameplayHud.Text(text, X + nameOffset, Y + 1, nameWidth, Body, !enabled ? Palette.Muted : selected ? Palette.Gold : Palette.White);
         Y += layout.RowHeight;
     }
 }

@@ -15,6 +15,7 @@ public interface IPlayerMovementInput
 public sealed class InputManager : IGameInput
 {
     public const int MaxPlayerNameLength = 18;
+    internal const string TeamSelectionKeys = "1234567890";
     private readonly Func<KeyboardKey, bool> _pressed;
     public InputManager() : this(key => Raylib.IsKeyPressed(key)) { }
     internal InputManager(Func<KeyboardKey, bool> pressed) => _pressed = pressed;
@@ -116,16 +117,8 @@ public sealed class InputManager : IGameInput
     /// </summary>
     public int? GetTeamSelection()
     {
-        if (_pressed(KeyboardKey.One)) return 0;
-        if (_pressed(KeyboardKey.Two)) return 1;
-        if (_pressed(KeyboardKey.Three)) return 2;
-        if (_pressed(KeyboardKey.Four)) return 3;
-        if (_pressed(KeyboardKey.Five)) return 4;
-        if (_pressed(KeyboardKey.Six)) return 5;
-        if (_pressed(KeyboardKey.Seven)) return 6;
-        if (_pressed(KeyboardKey.Eight)) return 7;
-        if (_pressed(KeyboardKey.Nine)) return 8;
-        if (_pressed(KeyboardKey.Zero)) return 9;
+        for (int i = 0; i < TeamSelectionKeys.Length; i++)
+            if (_pressed(KeyboardKey.Zero + (TeamSelectionKeys[i] - '0'))) return i;
         return null;
     }
 

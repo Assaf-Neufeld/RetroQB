@@ -22,13 +22,19 @@ public sealed class PlaybookBrowser
     public string? Concept { get; private set; }
     public bool FavoritesOnly { get; private set; }
     public IReadOnlyList<PlayDefinition> Results { get; private set; } = [];
+    internal IReadOnlySet<string> RepeatedNames { get; }
     public int Cursor => _cursor;
     public ResolvedPlay? Preview { get; private set; }
     public FormationResult? Actors { get; private set; }
     public string Filters => $"{Family?.ToString() ?? "All calls"} | {Category?.ToString() ?? "All categories"}\n"
         + $"{Formation ?? "All formations"}\n{Concept ?? "All concepts"}{(FavoritesOnly ? " | Favorites" : "")}";
     public PlaybookBrowser(PlayManager plays, PlaybookFavorites? favorites = null)
-    { _plays = plays; Favorites = favorites ?? new(plays.Catalog); }
+    {
+        _plays = plays;
+        Favorites = favorites ?? new(plays.Catalog);
+        RepeatedNames = plays.Catalog.Plays.GroupBy(play => play.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+    }
     public void Open()
     {
         IsOpen = true; Refresh(_plays.SelectedPlay.Id);

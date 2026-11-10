@@ -53,7 +53,7 @@ public sealed class TimedSeason
     {
         if (accept) { Accept(); return; }
         if (Pregame) return;
-        if (Complete) { Current.Update(dt, input with { Restart = false }); return; }
+        if (Complete) { Current.Update(dt, input with { Restart = false, Replay = Saved && input.Replay }); return; }
         Current.Update(dt, input);
     }
 

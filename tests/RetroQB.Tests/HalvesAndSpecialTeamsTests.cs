@@ -138,7 +138,12 @@ public sealed class HalvesAndSpecialTeamsTests
         kick.Returner.Position = new(25, 9);
         s.Update(1f / 60);
         Assert.Equal(7, s.Match.User.Score);
-        Assert.Contains("TOUCHDOWN", CompletedDriveSummary.From(s)!.Outcome);
+        var summary = CompletedDriveSummary.From(s)!;
+        Assert.Equal($"{kick.Result!.ReturnYards}-yard kickoff return TD", summary.Outcome);
+        Assert.Equal(kick.Result.ReturnYards, summary.Yards);
+        Assert.Equal(7, summary.Points);
+        Assert.Equal($"Kickoff to {Cpu.Name}", summary.Next);
+        Assert.Equal("Set up the kickoff", summary.ContinueAction);
         s.Update(0, new(Ready: true));
         Assert.Equal(MatchAction.Kickoff, s.Action);
         Assert.False(s.UserReceivingKick);

@@ -50,10 +50,10 @@ public sealed class FullMatchRenderer
             Vector2 controlled = recorded?.ControlledIndex is >= 0 and var index && index < frame.Defenders.Count
                 ? frame.Defenders[index].Position : frame.Receivers.Where(r => r.Id == frame.Ball.HolderId)
                     .Select(r => r.Position).DefaultIfEmpty(frame.Quarterback.Position).First();
-            Ring(controlled);
+            GameplayHud.ControlRing(controlled, 13);
         }
         else if (session.SpecialTeams is { } teams)
-            SpecialTeamsRenderer.Draw(teams, offense.PrimaryColor, defense.PrimaryColor, session.UserReceivingKick);
+            SpecialTeamsRenderer.Draw(teams, offense.PrimaryColor, defense.PrimaryColor, session.UserReceivingKick, session.HandoffHighlight);
         else if (session.Kick != null)
             FieldGoalRenderer.DrawOnField(session.Kick, d.Plays.LineOfScrimmage, offense.PrimaryColor, defense.PrimaryColor);
         else if (session.Browser.IsOpen && session.Browser.Actors is { } preview)
@@ -78,26 +78,25 @@ public sealed class FullMatchRenderer
             }
             foreach (var actor in d.Players) actor.Draw();
             d.Actors.Ball.Draw();
-            Ring(defending ? d.Linebacker.Position : d.Actors.Ball.Holder?.Position ?? d.Actors.Qb.Position);
+            GameplayHud.ControlRing(defending ? d.Linebacker.Position : d.Actors.Ball.Holder?.Position ?? d.Actors.Qb.Position,
+                13, session.HandoffHighlight);
             if (!defending) DrawReceiverLabels(d);
         }
         if (defending && ShowsScrimmageCoverage(session)) DefensivePlayRenderer.DrawCoverage(recorded?.CompiledPlan ?? (frame == null ? d.CompiledPlan : null),
             frame?.DefensiveDecision ?? (frame == null ? d.Execution.DefenseRuntime?.Current : null));
-        MatchPlayPanelRenderer.Draw(session, defending, season != null);
+        var summary = frame == null ? CompletedDriveSummary.From(session) : null;
+        MatchPlayPanelRenderer.Draw(session, defending, season?.Complete == true && frame == null, summary);
         _scoreboard.Draw(session);
-        bool superBowlVictory = season?.SuperBowlVictory == true && frame == null && c.Suspension == ClockSuspension.None;
-        bool stageVictory = season?.StageVictory == true && frame == null && c.Suspension == ClockSuspension.None;
-        if (superBowlVictory)
-            new BannerRenderer().DrawSuperBowlVictoryBanner(m.User.Score, m.Opponent.Score,
-                m.User.Stats, season!.PreviewResult());
-        else if (stageVictory)
-            new BannerRenderer().DrawStageCompleteBanner(m.User.Score, m.Opponent.Score, season!.Stage,
-                m.User.Stats, season.PreviewResult(), season.Leaderboard);
-        else if (frame == null && d.LastResult?.DriveEnded == true && !session.ShowStatistics && !session.IsHalftime) DrawDriveSummary(session);
-        if (season?.Pregame == true || season?.Complete == true) DrawSeason(season, returnToMenu);
         if (session.ShowStatistics) DrawStatistics(session, season);
-        else if (session.Browser.IsOpen && frame == null) PlaybookBrowserRenderer.Draw(session.Browser, d.Plays.SelectedPlay);
-        if (frame == null && !session.ShowStatistics && (session.IsHalftime || session.DelayPenaltyYards != null)) DrawMatchNotice(session);
+        else if (season?.Pregame == true) DrawPregame(season);
+        else if (frame == null)
+        {
+            if (season?.Complete == true) DrawSeasonFinish(season, returnToMenu);
+            else if (season != null && session.Timed.Finished) DrawSeasonResult(season);
+            else if (session.IsHalftime || session.DelayPenaltyYards != null) DrawMatchNotice(session);
+            else if (summary != null) DrawDriveSummary(session, summary);
+            else if (session.Browser.IsOpen) PlaybookBrowserRenderer.Draw(session.Browser, d.Plays.SelectedPlay);
+        }
         if (!session.ShowStatistics && (c.Suspension & (ClockSuspension.Pause | ClockSuspension.FocusLoss)) != 0)
         {
             var pause = OverlayChromeRenderer.DrawWindowCentered(460, 190, Palette.PanelLine, OverlayVariant.Modal, 40, 40);
@@ -114,7 +113,7 @@ public sealed class FullMatchRenderer
             && session.SpecialTeams == null && session.Kick == null;
 
     internal static string SidebarControls(FullMatchSession session, bool defending)
-        => MatchPlayPanelRenderer.Controls(session, defending);
+        => MatchPlayPanelRenderer.Controls(session, defending, summary: CompletedDriveSummary.From(session));
 
     private static void DrawMatchNotice(FullMatchSession session)
     {
@@ -147,29 +146,24 @@ public sealed class FullMatchRenderer
             text.Width, 20, accent);
     }
 
-    private static void DrawDriveSummary(FullMatchSession session)
+    private static void DrawDriveSummary(FullMatchSession session, CompletedDriveSummary summary)
     {
-        var summary = CompletedDriveSummary.From(session)!;
+        bool kick = session.Drive.LastResult!.Event.KickReturn != null;
         var panel = OverlayChromeRenderer.DrawWindowCentered(620, 290, Palette.Gold, OverlayVariant.Modal, 40, 40);
-        int x = panel.X, y = panel.Y, width = panel.Width;
-        void Line(string text, int offset, int size, Color color)
-        {
-            while (size > 12 && Raylib.MeasureText(text, size) > width - 40) size--;
-            Raylib.DrawText(text, x + 20, y + offset, size, color);
-        }
-        Line(summary.TeamName.ToUpperInvariant() + " | DRIVE RESULT", 20, 19, Palette.Cyan);
-        Line(summary.Outcome, 62, 28, Palette.Gold);
-        Line($"{summary.Plays} {(summary.Plays == 1 ? "PLAY" : "PLAYS")}   {summary.Yards:0} YARDS   {summary.Points} POINTS", 108, 21, Palette.White);
-        Line(summary.Next, 153, 20, Palette.White);
-        string controls = session.Drive.LastReplay != null
-            ? session.Timed.Finished ? "Enter: accept result | F: replay | Tab: stats" : "Space: continue | F: replay | Tab: stats"
-            : session.Timed.Finished ? "Enter: accept result | Tab: stats" : "Space: continue | Tab: stats";
-        Line(controls, 218, 17, Palette.Gold);
-    }
+        var text = new HudContent(new(panel.X + 8, panel.Y, panel.Width - 16, panel.Height), HudLayout.Current)
+        { Y = panel.Y + 26 };
+        text.Line($"{summary.TeamName.ToUpperInvariant()} | {(kick ? "KICK RESULT" : "DRIVE RESULT")}", Palette.Cyan, 16);
+        text.Y += 12;
+        text.Wrapped(summary.Outcome.ToUpperInvariant(), Palette.Gold, 2, 27);
+        text.Y += 8;
+        if (kick) text.Line(ScoreLine(session.Match), size: 20);
+        else text.Line($"{summary.Plays} {(summary.Plays == 1 ? "PLAY" : "PLAYS")}   {summary.Yards:0} YARDS   {summary.Points} POINTS", size: 20);
+        if (!session.Timed.Finished) text.Wrapped($"Next: {summary.Next}", maxLines: 2, size: 18);
 
-    private static void Ring(Vector2 world)
-    {
-        var p = Constants.WorldToScreen(world); Raylib.DrawCircleLines((int)p.X, (int)p.Y, 13, Palette.Gold);
+        text.Y = panel.Y + panel.Height - 66;
+        if (!session.Timed.Finished) text.Line($"Space: {summary.ContinueAction}", Palette.Gold, 20);
+        string replay = kick ? "F: Replay last scrimmage play" : "F: Replay";
+        text.Line(session.Drive.LastReplay != null ? $"{replay} | Tab: Stats" : "Tab: Stats", Palette.Muted);
     }
 
     private static void DrawReceiverLabels(DefensiveDrive drive)
@@ -213,13 +207,6 @@ public sealed class FullMatchRenderer
         return ball.ArcApexHeight * 4f * progress * (1f - progress);
     }
 
-    private static void Panel(string heading)
-    {
-        OverlayChromeRenderer.DrawWindowCentered(Raylib.GetScreenWidth() - 30, Raylib.GetScreenHeight() - 30,
-            Palette.PanelLine, OverlayVariant.Modal, 30, 30);
-        Raylib.DrawText(heading, 40, 40, 25, Palette.Gold);
-    }
-
     private static void DrawStatistics(FullMatchSession session, TimedSeason? season)
     {
         var layout = HudLayout.Current;
@@ -258,42 +245,76 @@ public sealed class FullMatchRenderer
         GameplayHud.Text("Tab: return", panel.X + 24, panel.Y + panel.Height - 34, panel.Width - 48, layout.Body, Palette.Gold);
     }
 
-    private static void DrawSeason(TimedSeason season, bool returnToMenu)
+    private static void DrawPregame(TimedSeason season)
     {
-        if (season.Pregame)
-        {
-            PregameRenderer.Draw(season.Team.Offense, season.Current.Match.Opponent.DefensiveAttributes, season.Stage,
-                season.Current.Clock.RegulationPeriods == 2
-                    ? "TWO 2-MINUTE HALVES  /  YOU RECEIVE FIRST  /  NAME ENTRY AFTER THE SEASON"
-                    : "FOUR TIMED QUARTERS  /  PLAY OFFENSE AND DEFENSE");
-            return;
-        }
-        if (season.Complete && !season.Saved)
-        {
-            var teams = OffensiveTeamPresets.GetMenuTeams(true);
-            new MenuRenderer().DrawNameEntry(teams.ToList().FindIndex(t => t.Name == season.Team.Name), teams, season.PlayerName,
-                season.StorageMessage, season.Leaderboard, true);
-            return;
-        }
-        Panel(season.Complete ? season.Summary.IsChampion ? "SUPER BOWL CHAMPION" : "SEASON COMPLETE" : season.Stage.GetDisplayName());
-        int y = 100;
-        void Line(string text, Color? color = null)
-        {
-            int size = 20;
-            while (size > 12 && Raylib.MeasureText(text, size) > Raylib.GetScreenWidth() - 80) size--;
-            Raylib.DrawText(text, 40, y, size, color ?? Palette.White); y += 38;
-        }
-        Line($"{season.PlayerName} | {season.Team.Name}");
-        Line($"Offensive dominance score: {season.Summary.ComputeDominanceScore():0.0}", Palette.Gold);
-        Line("Saved to the timed-season leaderboard", Palette.Gold);
-        foreach (var entry in season.Leaderboard.Entries.Take(5)) Line($"#{entry.Rank} {entry.Name} | {entry.TeamName} | {entry.Score:0.0}");
-        Line(season.Summary.BuildThreeStageScoreHistory(), Palette.Gold);
-        if (season.Completed.Count > 0)
-        {
-            Line($"Season defense: {season.Completed.Sum(g => g.Defense.Tackles)} tackles, {season.Completed.Sum(g => g.Defense.Sacks)} sacks, {season.Completed.Sum(g => g.Defense.Interceptions)} interceptions");
-            Line($"Controlled linebacker tackles: {season.Completed.Sum(g => g.Defense.ControlledTackles)}");
-        }
-        if (season.Complete) Line("Tab: inspect final match statistics");
-        if (season is { Complete: true, Saved: true } && returnToMenu) Line("Enter: return to team selection");
+        PregameRenderer.Draw(season.Team.Offense, season.Current.Match.Opponent.DefensiveAttributes, season.Stage,
+            season.Current.Clock.RegulationPeriods == 2
+                ? "TWO 2-MINUTE HALVES  /  YOU RECEIVE FIRST  /  NAME ENTRY AFTER THE SEASON"
+                : "FOUR TIMED QUARTERS  /  PLAY OFFENSE AND DEFENSE");
     }
+
+    private static void DrawSeasonResult(TimedSeason season)
+    {
+        var match = season.Current.Match;
+        if (season.SuperBowlVictory)
+            new BannerRenderer().DrawSuperBowlVictoryBanner(match.User.Score, match.Opponent.Score, match.User.Stats, season.PreviewResult());
+        else if (season.StageVictory)
+            new BannerRenderer().DrawStageCompleteBanner(match.User.Score, match.Opponent.Score, season.Stage,
+                match.User.Stats, season.PreviewResult(), season.Leaderboard);
+        else
+        {
+            var panel = OverlayChromeRenderer.DrawWindowCentered(720, 240, Palette.Red, OverlayVariant.Modal, 40, 40);
+            var text = new HudContent(new(panel.X + 14, panel.Y, panel.Width - 28, panel.Height), HudLayout.Current)
+            { Y = panel.Y + 26 };
+            text.Line("SEASON ENDED", Palette.Red, 28);
+            DrawFinalScore(text, match);
+            text.Y = panel.Y + panel.Height - 70;
+            text.Line("Enter: Finish season", Palette.Gold, 20);
+            text.Line(season.Current.Drive.LastReplay != null ? "Tab: Stats | F: Replay | Z: Restart game"
+                : "Tab: Stats | Z: Restart game", Palette.Muted);
+        }
+    }
+
+    private static void DrawSeasonFinish(TimedSeason season, bool returnToMenu)
+    {
+        Color accent = season.Summary.IsChampion ? Palette.Gold : Palette.Cyan;
+        var panel = OverlayChromeRenderer.DrawWindowCentered(720, 520, accent, OverlayVariant.Modal, 40, 40);
+        var text = new HudContent(new(panel.X + 14, panel.Y, panel.Width - 28, panel.Height), HudLayout.Current)
+        { Y = panel.Y + 26 };
+        text.Line(season.Summary.IsChampion ? "SUPER BOWL CHAMPION" : "SEASON COMPLETE", accent, 28);
+        DrawFinalScore(text, season.Current.Match);
+        text.Line($"Dominance score: {season.Summary.ComputeDominanceScore():0.0}", Palette.Gold, 18);
+        if (season.Saved)
+        {
+            text.Line($"Saved to the leaderboard as {season.PlayerName}.", Palette.Lime, 16);
+            text.Y += 6;
+            text.Wrapped(season.Summary.BuildThreeStageScoreHistory(), Palette.Muted, 2);
+            var games = season.Completed;
+            text.Line($"Season defense: {games.Sum(g => g.Defense.Tackles)} tackles, {games.Sum(g => g.Defense.Sacks)} sacks, {games.Sum(g => g.Defense.Interceptions)} interceptions");
+            text.Line($"Controlled linebacker tackles: {games.Sum(g => g.Defense.ControlledTackles)}");
+        }
+        else
+        {
+            text.Section("PLAYER NAME");
+            MenuRenderer.DrawNameField(text.X, text.Y, text.Width, season.PlayerName);
+            text.Y += 62;
+            if (!string.IsNullOrWhiteSpace(season.StorageMessage)) text.Wrapped(season.StorageMessage, Palette.Orange, 2);
+        }
+        text.Section("TOP DOMINANCE SCORES");
+        MenuRenderer.DrawLeaderboardPreview(text.X, text.Y, text.Width, season.Leaderboard.Entries);
+
+        text.Y = panel.Y + panel.Height - 66;
+        if (!season.Saved) text.Line("Enter: Save season", Palette.Gold, 20);
+        else if (returnToMenu) text.Line("Enter: Choose team", Palette.Gold, 20);
+        text.Line("Tab: Final match stats", Palette.Muted);
+    }
+
+    private static void DrawFinalScore(HudContent text, MatchState match)
+    {
+        text.Line($"FINAL | {match.Stage.GetDisplayName().ToUpperInvariant()}", Palette.Muted, 14);
+        text.Wrapped(ScoreLine(match), maxLines: 2, size: 24);
+    }
+
+    private static string ScoreLine(MatchState match)
+        => $"{match.User.Definition.Name} {match.User.Score} - {match.Opponent.Score} {match.Opponent.Definition.Name}";
 }

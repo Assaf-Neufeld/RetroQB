@@ -82,8 +82,12 @@ public sealed class TimedScoreboardRenderer
         if (history.Count == 0) content.Line("No completed plays yet.", Palette.Muted, layout.Hint);
         foreach (var play in history)
         {
-            content.Line(match.Team(play.Event.OffenseId).Definition.Name, Palette.Muted, layout.Hint);
-            content.Line($"{(play.TurnoverOnDowns ? "Turnover on downs" : play.Event.Reason)}  {play.Gain:+0;-0;0} yd", size: layout.Body);
+            var team = play.Event.KickReturn != null ? CompletedDriveSummary.KickResultTeam(match, play) : match.Team(play.Event.OffenseId);
+            content.Line(team.Definition.Name, Palette.Muted, layout.Hint);
+            if (play.Event.KickReturn is { } kick)
+                content.Wrapped(CompletedDriveSummary.DescribeKickReturn(play.Event.Reason, kick), maxLines: 2);
+            else
+                content.Line($"{(play.TurnoverOnDowns ? "Turnover on downs" : play.Event.Reason)}  {play.Gain:+0;-0;0} yd", size: layout.Body);
             content.Y += 4;
         }
         var stats = match.User.Stats; var defense = match.User.DefenseStats;
