@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using System.Text;
 using Raylib_cs;
+using RetroQB.Audio;
 using RetroQB.Core;
 using RetroQB.Gameplay;
 using RetroQB.Development;
@@ -55,6 +56,7 @@ GameSession? session = null;
 
 try
 {
+	GameClockChime.Open();
 	session = new GameSession();
 
 	while (!Raylib.WindowShouldClose())
@@ -71,5 +73,6 @@ try
 finally
 {
 	session?.Dispose();
+	GameClockChime.Close();
 	Raylib.CloseWindow();
 }

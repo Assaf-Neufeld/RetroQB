@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Raylib_cs;
+using RetroQB.Audio;
 using RetroQB.Gameplay;
 using RetroQB.Input;
 using RetroQB.AI;
@@ -85,6 +86,7 @@ internal static class FullMatchScenarioLauncher
             Raylib.SetExitKey(KeyboardKey.Null); Raylib.SetTargetFPS(60);
             try
             {
+                if (!automated) GameClockChime.Open();
                 var captures = new HashSet<string>();
                 while (!Raylib.WindowShouldClose())
                 {
@@ -125,7 +127,11 @@ internal static class FullMatchScenarioLauncher
                     else { Raylib.BeginDrawing(); game.Draw(); Raylib.EndDrawing(); }
                 }
             }
-            finally { Raylib.CloseWindow(); }
+            finally
+            {
+                if (!automated) GameClockChime.Close();
+                Raylib.CloseWindow();
+            }
         }
         string report = Path.Combine(output, "report.json");
         File.WriteAllText(report, JsonSerializer.Serialize(new { options.Definition.Name, options.Seed, options.Engine, Ticks = ticks, Failure = failure, Choices = choices,

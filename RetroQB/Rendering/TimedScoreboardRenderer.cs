@@ -1,13 +1,13 @@
 using Raylib_cs;
+using RetroQB.Audio;
 using RetroQB.Gameplay;
-using System.Runtime.Versioning;
 
 namespace RetroQB.Rendering;
 
 /// <summary>Stable match facts, clocks, and results; actions belong to YOUR PLAY.</summary>
 public sealed class TimedScoreboardRenderer
 {
-    private int _lastBeepSecond = -1;
+    private int _lastWarningSecond = -1;
     public void Draw(FullMatchSession session)
     {
         var layout = HudLayout.Current;
@@ -40,11 +40,11 @@ public sealed class TimedScoreboardRenderer
             && clock.Phase is ClockPhase.PreSnap or ClockPhase.LivePlay or ClockPhase.Result && !clock.IsOvertime;
         bool lowTime = running && seconds is > 0 and <= 30;
         bool criticalTime = lowTime && seconds <= 10;
-        if (!running || seconds > 10 || frame != null) _lastBeepSecond = -1;
-        else if (seconds is 10 or 5 or 3 or 2 or 1 && seconds != _lastBeepSecond)
+        if (!running || seconds > 10 || frame != null) _lastWarningSecond = -1;
+        else if (seconds is 10 or 5 or 3 or 2 or 1 && seconds != _lastWarningSecond)
         {
-            _lastBeepSecond = seconds;
-            if (OperatingSystem.IsWindows()) _ = Task.Run(BeepOnWindows);
+            _lastWarningSecond = seconds;
+            GameClockChime.Play();
         }
         Color clockColor = criticalTime ? Palette.Red : lowTime ? Palette.Orange : Palette.Cyan;
         DrawGameClock(content, layout, clock, seconds, frame != null, clockColor);
@@ -149,11 +149,4 @@ public sealed class TimedScoreboardRenderer
 
     private static string YardSpot(MatchState match, string offenseId, float yard)
         => $"{match.Team(yard <= 50 ? offenseId : match.Other(offenseId).Definition.Id).Definition.Name} {(yard <= 50 ? yard : 100 - yard):0}";
-
-    [SupportedOSPlatform("windows")]
-    private static void BeepOnWindows()
-    {
-        try { Console.Beep(880, 85); }
-        catch (Exception) { /* Audio may be unavailable; the visual warning remains active. */ }
-    }
 }
