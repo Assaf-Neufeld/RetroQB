@@ -61,6 +61,44 @@ public sealed class FullMatchTests
     }
 
     [Fact]
+    public void DelayPenaltyCancelsFieldGoalThatMovesOutOfRange()
+    {
+        var s = New(new(40));
+        s.Update(0, new(Kick: true));
+        Assert.Equal(77f, s.Kick!.Distance);
+
+        s.Update(20);
+        Assert.Equal(5f, s.DelayPenaltyYards);
+        Assert.Equal(MatchAction.Scrimmage, s.Action);
+        Assert.Null(s.Kick);
+
+        s.Update(0, new(Ready: true));
+        Assert.False(s.Drive.Live);
+        s.Update(0, new(Ready: true));
+        Assert.Equal(s.Drive.Plays.SelectedPlay.Id, s.Match.ActivePlay!.CallId);
+        Assert.Equal(35f, s.Match.ActivePlay.Series.OwnYardLine);
+    }
+
+    [Fact]
+    public void DelayPenaltyKeepsFieldGoalAtMaximumRange()
+    {
+        var s = New(new(42));
+        s.Update(0, new(Kick: true));
+        Assert.Equal(75f, s.Kick!.Distance);
+
+        s.Update(20);
+        Assert.Equal(5f, s.DelayPenaltyYards);
+        Assert.Equal(MatchAction.FieldGoal, s.Action);
+        Assert.Equal(FieldGoalAttempt.MaxDistance, s.Kick!.Distance);
+
+        s.Update(0, new(Ready: true));
+        Assert.False(s.Drive.Live);
+        s.Update(0, new(Ready: true));
+        Assert.True(s.Drive.Live);
+        Assert.Equal(KickPhase.Snap, s.Kick.Phase);
+    }
+
+    [Fact]
     public void RestartClearsPendingPenaltyWindow()
     {
         var s = New();

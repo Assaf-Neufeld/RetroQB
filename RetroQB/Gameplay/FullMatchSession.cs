@@ -253,6 +253,15 @@ public sealed class FullMatchSession
         if (Clock.StopReason == ClockStopReason.DelayOfGame && before != Match.Series)
         {
             DelayPenaltyYards = before.OwnYardLine - Match.Series.OwnYardLine;
+            if (Action == MatchAction.FieldGoal)
+            {
+                Kick = new(Drive.Plays.LineOfScrimmage);
+                if (!Kick.InRange)
+                {
+                    Action = MatchAction.Scrimmage;
+                    Kick = null;
+                }
+            }
         }
     }
 }

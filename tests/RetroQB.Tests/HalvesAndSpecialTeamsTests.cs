@@ -252,6 +252,35 @@ public sealed class HalvesAndSpecialTeamsTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ScoreAtQuarterEndPreparesKickoffInNextQuarter(int quarter)
+    {
+        var match = new TimedMatch(User, Cpu, User.Id, quarterSeconds: 1, specialTeams: true);
+        match.PrepareKickoff();
+        match.Match.StartPossession(User.Id, new());
+        if (quarter == 3)
+        {
+            match.Clock.StartPeriod(quarter);
+            Assert.True(match.Continue());
+        }
+        var session = new FullMatchSession(new ScriptedInput(), 101, match);
+        session.Update(0, new(Ready: true));
+        Assert.True(session.Drive.Live);
+
+        match.Advance(1);
+        session.Drive.ResolveSpecial(PlayEndReason.Touchdown, 100);
+        Assert.Equal(quarter + 1, match.Clock.Quarter);
+        Assert.Equal(ClockPhase.PeriodBreak, match.Clock.Phase);
+        Assert.Equal(Cpu.Id, match.KickoffReceiverId);
+
+        session.Update(0, new(Ready: true));
+        Assert.Equal(MatchAction.Kickoff, session.Action);
+        Assert.False(session.UserReceivingKick);
+        Assert.Equal(35f, session.Match.Series.OwnYardLine);
+    }
+
+    [Theory]
     [InlineData(PlayEndReason.Punt)] [InlineData(PlayEndReason.Kickoff)]
     public void ReturnTouchdownScoresReceivingTeamAndCreatesCorrectNextKickoff(PlayEndReason reason)
     {

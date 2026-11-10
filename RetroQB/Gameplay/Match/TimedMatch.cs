@@ -58,10 +58,11 @@ public sealed class TimedMatch
         var result = Match.Resolve(ended);
         if (!active) return result; // Exactly-once result also means exactly-once period advancement.
         Clock.EndPlay(result.StopsClock);
+        // Schedule before advancing the period so the kickoff carries into the next quarter.
+        if (SpecialTeamsEnabled && result.Points > 0 && !Clock.IsOvertime)
+            KickoffReceiverId = result.NextPossession!.TeamId;
         if (Clock.PendingPeriodEnd) CompletePeriod();
         else if (Clock.IsOvertime && result.DriveEnded) CompleteOvertimeAttempt();
-        else if (SpecialTeamsEnabled && result.Points > 0 && !Finished && !Clock.IsOvertime)
-            KickoffReceiverId = result.NextPossession!.TeamId;
         return result;
     }
 
