@@ -12,18 +12,24 @@ internal static class GameClockChime
         if (!Raylib.IsAudioDeviceReady()) return;
 
         const int sampleRate = 48000;
-        const double duration = 0.14;
-        const double attackTime = 0.01;
-        const double frequency = 523.25;
-        var samples = new short[(int)(sampleRate * duration)];
-        for (int i = 0; i < samples.Length; i++)
+        const int noteSamples = sampleRate * 145 / 1000;
+        const int noteSpacing = sampleRate * 55 / 1000;
+        const int attackSamples = sampleRate * 6 / 1000;
+        double[] frequencies = [392.00, 523.25, 659.25]; // G4, C5, E5
+        var samples = new short[noteSamples + (frequencies.Length - 1) * noteSpacing];
+        for (int note = 0; note < frequencies.Length; note++)
         {
-            double time = (double)i / sampleRate;
-            double attack = Math.Min(time / attackTime, 1);
-            double decay = 1 - time / duration;
-            double phase = Math.Tau * frequency * time;
-            double tone = Math.Sin(phase) + 0.15 * Math.Sin(2 * phase);
-            samples[i] = (short)(short.MaxValue * 0.24 * attack * decay * decay * tone);
+            int offset = note * noteSpacing;
+            double phaseStep = Math.Tau * frequencies[note] / sampleRate;
+            for (int i = 0; i < noteSamples; i++)
+            {
+                double attack = Math.Min((double)i / attackSamples, 1);
+                double decay = 1 - (double)i / noteSamples;
+                double phase = i * phaseStep;
+                // The modulation fades with the note for a plucked FM keyboard sound.
+                double tone = Math.Sin(phase + 0.9 * decay * Math.Sin(2 * phase));
+                samples[offset + i] += (short)(short.MaxValue * 0.16 * attack * decay * decay * tone);
+            }
         }
 
         fixed (short* data = samples)
