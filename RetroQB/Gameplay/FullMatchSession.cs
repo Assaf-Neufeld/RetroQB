@@ -7,7 +7,7 @@ namespace RetroQB.Gameplay;
 public sealed record MatchInput(int? Call = null, int? Run = null, bool Ready = false, bool Kick = false,
     bool Punt = false, bool Kneel = false, bool Flip = false, bool Timeout = false, bool Pause = false,
     bool Replay = false, bool Restart = false, bool Focused = true, bool Statistics = false, int SummaryScroll = 0, int DefensiveVariantStep = 0, bool DefensivePersonnel = false, bool DefensiveFront = false,
-    BrowserInput? Browser = null);
+    BrowserInput? Browser = null, bool BlockJump = false);
 
 /// <summary>Both possessions share the same actors, contact detection, clock and exactly-once resolver.</summary>
 public sealed class FullMatchSession
@@ -18,6 +18,40 @@ public sealed class FullMatchSession
     private bool _cpuKickGood;
     public DefensiveDrive Drive { get; }
     public PlaybookBrowser Browser { get; }
+    public int? DefensiveBrowserCursor { get; private set; }
+    public KickDefenseCall? SelectedKickDefense { get; private set; }
+    internal bool UserDefendingKick => Action == MatchAction.FieldGoal ? HumanOnDefense : SpecialTeams != null && UserReceivingKick;
+    internal IReadOnlyList<KickDefenseCall> KickDefenseCalls => Action switch
+    {
+        MatchAction.FieldGoal => [KickDefenseCall.FieldGoalBlock, KickDefenseCall.SafeRush],
+        MatchAction.Punt => [KickDefenseCall.ReturnLeft, KickDefenseCall.ReturnRight, KickDefenseCall.PuntBlock],
+        MatchAction.Kickoff => [KickDefenseCall.ReturnLeft, KickDefenseCall.ReturnRight],
+        _ => []
+    };
+    internal bool SituationalDefenseAvailable => Drive.CompiledPlan != null;
+    internal int? SuggestedSituation => Match.Series.OwnYardLine >= 99 && Drive.PreviewSituationalDefense(true) != null
+        ? Drive.Calls.Count + 1
+        : Match.Series.OwnYardLine < 90 && Clock.Quarter is 2 or 4 && Clock.RemainingSeconds <= 8
+            && Drive.PreviewSituationalDefense(false) != null ? Drive.Calls.Count : null;
+    internal DefensivePlayDefinition SuggestedDefense
+    {
+        get
+        {
+            float distance = Match.Series.Distance;
+            string preferred = Match.Series.Down >= 3 && distance <= 3 ? "def.edge"
+                : distance <= 3 ? "def.cover1" : distance >= 8 ? "def.cover4" : "def.cover3";
+            return Drive.Calls.FirstOrDefault(call => call.Id == preferred && Drive.SupportsDefense(call.Id))
+                ?? Drive.Calls.First(call => Drive.SupportsDefense(call.Id));
+        }
+    }
+    internal IEnumerable<int> DefensiveBrowserOrder
+    {
+        get
+        {
+            string suggestion = SuggestedDefense.Id;
+            return Enumerable.Range(0, Drive.Calls.Count).OrderBy(i => Drive.Calls[i].Id != suggestion);
+        }
+    }
     public TimedMatch Timed => Drive.Timed;
     public MatchClock Clock => Timed.Clock;
     public MatchState Match => Timed.Match;
@@ -34,16 +68,25 @@ public sealed class FullMatchSession
     internal float HandoffHighlight { get; private set; }
     public bool IsHalftime => !Clock.IsOvertime && Clock.Phase == ClockPhase.PeriodBreak
         && Clock.Quarter == Clock.HalftimePeriod;
+    public bool IsQuarterBreak => !Clock.IsOvertime && Clock.Phase == ClockPhase.PeriodBreak;
+    public bool IsRegulationEnd => Clock.IsOvertime && Clock.Phase == ClockPhase.PeriodBreak
+        && Timed.OvertimePair == 1 && Timed.OvertimeAttempt == 1;
+    public int UserTimeouts => Clock.Timeouts(Match.User.Definition.Id);
+    public string? TimeoutNotice => Clock.TimeoutTeamId is { } team && Clock.StopReason == ClockStopReason.Timeout
+        ? team == Match.User.Definition.Id ? "YOUR TIMEOUT" : $"{Match.Opponent.Definition.Name.ToUpperInvariant()} TIMEOUT"
+        : null;
     public float? DelayPenaltyYards { get; private set; }
     public string Status => Timed.Finished ? $"FINAL: {Match.Team(Timed.WinnerId!).Definition.Name} wins"
+        : IsRegulationEnd ? "END OF REGULATION"
         : Clock.IsOvertime ? $"OT {Timed.OvertimePair} | attempt {Timed.OvertimeAttempt}/2"
-        : Clock.Phase == ClockPhase.PeriodBreak ? Clock.Quarter == Clock.HalftimePeriod ? "HALFTIME" : Clock.PeriodLabel : "";
+        : IsQuarterBreak ? IsHalftime ? "HALFTIME" : $"END OF Q{Clock.Quarter - 1}"
+        : TimeoutNotice ?? "";
 
     public FullMatchSession(IGameInput input, int seed, TimedMatch match, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production,
         PlaybookFavorites? favorites = null)
     {
         _input = input; _random = new(seed ^ 0x42319); Drive = new(input, seed, match: match, engine: engine);
-        Browser = new(Drive.Plays, favorites); Prepare();
+        Browser = new(Drive.Plays, favorites) { SpecialAvailable = CanSelectAction }; Prepare();
     }
 
     public StrategyContext Context()
@@ -54,25 +97,45 @@ public sealed class FullMatchSession
     private void Prepare()
     {
         Browser.Close();
+        DefensiveBrowserCursor = null;
+        SelectedKickDefense = null;
         _presentation = _actionSeconds = 0; Kick = null; SpecialTeams = null; DelayPenaltyYards = null;
         HandoffHighlight = 0;
         if (Timed.KickoffReceiverId != null && Clock.Phase == ClockPhase.PreSnap)
         {
             Timed.PrepareKickoff(); Drive.PrepareSpecialTeams(); Action = MatchAction.Kickoff;
-            SpecialTeams = new(true, 35, _random); SnapRemaining = 6; return;
+            SpecialTeams = new(true, 35, _random); SnapRemaining = 6;
+            if (_input.OpenPlaybookAtPreSnap && UserDefendingKick) OpenDefensiveBrowser();
+            return;
         }
         Action = HumanOnDefense ? MatchStrategy.Choose(Context()) : MatchAction.Scrimmage;
         SnapRemaining = Math.Max(6, MatchStrategy.Cadence(Context(), 6 + _random.NextDouble() * 2));
         if (Action == MatchAction.FieldGoal) Kick = new(Drive.Plays.LineOfScrimmage);
         if (Action == MatchAction.Punt) SpecialTeams = new(false, Match.Series.OwnYardLine, _random);
+        if (_input.OpenPlaybookAtPreSnap && UserDefendingKick && Clock.Phase == ClockPhase.PreSnap)
+            OpenDefensiveBrowser();
+        if (_input.OpenPlaybookAtPreSnap && Action == MatchAction.Scrimmage && Clock.Phase == ClockPhase.PreSnap)
+        {
+            if (HumanOnDefense) OpenDefensiveBrowser();
+            else
+            {
+                Browser.Team = Match.Offense.OffensiveAttributes;
+                Browser.Open();
+            }
+        }
     }
 
-    public bool SelectAction(MatchAction action)
+    private bool CanSelectAction(MatchAction action)
     {
         if (DelayPenaltyYards != null || Action == MatchAction.Kickoff || HumanOnDefense || Drive.Live || Drive.LastResult != null || Clock.Phase != ClockPhase.PreSnap) return false;
         if (action == MatchAction.Punt && (Clock.IsOvertime || Match.Series.Down != 4)) return false;
         if (action == MatchAction.FieldGoal && FieldGoalAttempt.DistanceFrom(Drive.Plays.LineOfScrimmage) > FieldGoalAttempt.MaxDistance) return false;
-        if (action == MatchAction.Kickoff) return false;
+        return action != MatchAction.Kickoff;
+    }
+
+    public bool SelectAction(MatchAction action)
+    {
+        if (!CanSelectAction(action)) return false;
         Action = action; Kick = action == MatchAction.FieldGoal ? new(Drive.Plays.LineOfScrimmage) : null;
         SpecialTeams = action == MatchAction.Punt ? new(false, Match.Series.OwnYardLine, _random) : null;
         return true;
@@ -89,10 +152,11 @@ public sealed class FullMatchSession
         if (!float.IsFinite(dt) || dt < 0) throw new ArgumentOutOfRangeException(nameof(dt));
         input ??= new();
         if (input.Restart) { Restart(); return; }
-        bool browsing = DelayPenaltyYards == null && !HumanOnDefense && !Drive.Live && Drive.LastResult == null && Action == MatchAction.Scrimmage
-            && Clock.Phase == ClockPhase.PreSnap && (Browser.IsOpen || input.Browser?.Toggle == true);
+        bool canBrowse = DelayPenaltyYards == null && !Drive.Live && Drive.LastResult == null && (Action == MatchAction.Scrimmage || UserDefendingKick)
+            && Clock.Phase == ClockPhase.PreSnap;
+        bool browsing = canBrowse && (Browser.IsOpen || DefensiveBrowserCursor.HasValue || input.Browser?.Toggle == true);
         if (browsing) input = input with { Call = null, Run = null, Ready = false, Kick = false, Punt = false,
-            Kneel = false, Flip = false, Timeout = false, Replay = false, Statistics = false, SummaryScroll = 0,
+            Kneel = false, Flip = false, Replay = false, Statistics = false, SummaryScroll = 0,
             Pause = input.Browser?.Close == true ? false : input.Pause };
         if (input.Statistics)
         {
@@ -129,27 +193,39 @@ public sealed class FullMatchSession
             if (input.Ready) DelayPenaltyYards = null;
             return;
         }
+        if (input.Timeout && Action != MatchAction.Kickoff && Clock.TryTimeout(Match.User.Definition.Id))
+        {
+            if (HumanOnDefense) SnapRemaining = Math.Max(6, SnapRemaining);
+            return;
+        }
         if (browsing)
         {
+            if (HumanOnDefense || UserDefendingKick)
+            {
+                // Give the player time to compare calls before starting the opponent's cadence.
+                BrowseDefense(input.Browser ?? new());
+                return;
+            }
             if (MatchStrategy.DefensiveTimeout(Context())) Clock.TryTimeout(Match.Opponent.Definition.Id);
             Browser.Team = Match.Offense.OffensiveAttributes;
-            string? id = Browser.Update(input.Browser ?? new());
+            string? id = Browser.Update(input.Browser ?? new(), out var action);
+            if (action.HasValue) { SelectAction(action.Value); return; }
             if (id != null) Drive.SelectOffenseById(id, Browser.Preview!.IsFlipped);
             float previewLos = Drive.Plays.LineOfScrimmage;
             int previewQuarter = Clock.Quarter;
             AdvancePreSnap(dt); // Browsing consumes the normal play clock.
-            if (Drive.Live || HumanOnDefense || Clock.Quarter != previewQuarter || Clock.Phase != ClockPhase.PreSnap) Browser.Close();
-            else if (Drive.Plays.LineOfScrimmage != previewLos) Browser.RebasePreview();
+            if (Drive.Plays.LineOfScrimmage != previewLos) Browser.RebasePreview();
+            if (Drive.Live || HumanOnDefense || Clock.Quarter != previewQuarter || Clock.Phase != ClockPhase.PreSnap)
+                Browser.Close();
             return;
         }
-        if (input.Timeout) Clock.TryTimeout(Match.User.Definition.Id);
         if (!HumanOnDefense && MatchStrategy.DefensiveTimeout(Context())) Clock.TryTimeout(Match.Opponent.Definition.Id);
         if (Drive.Live && SpecialTeams is { } special)
         {
             if (!special.IsKickoff || special.Phase == SpecialTeamsPhase.Return) Timed.Advance(dt);
             var movement = Constants.OrientDirection(_input.GetMovementDirection(),
                 Drive.Execution.ScreenRelativeDefensiveInput && UserReceivingKick);
-            special.Update(dt, movement, _input.IsSprintHeld(), UserReceivingKick);
+            special.Update(dt, movement, _input.IsSprintHeld(), UserReceivingKick, input.BlockJump);
             if (special.Result is { } result)
                 Drive.ResolveSpecial(special.IsKickoff ? PlayEndReason.Kickoff : PlayEndReason.Punt,
                     Math.Clamp(100 - result.ReceivingYard, 0, 100), result);
@@ -159,6 +235,16 @@ public sealed class FullMatchSession
         {
             if (Action == MatchAction.Scrimmage) { Drive.Update(dt); return; }
             Timed.Advance(dt); _actionSeconds += dt;
+            if (Action == MatchAction.FieldGoal && HumanOnDefense && Kick!.BlockRush != null)
+            {
+                if (Kick.Phase == KickPhase.Snap) Kick.UpdateBlockRush(dt, input.BlockJump, _cpuKickGood);
+                else Kick.Update(dt);
+                if (Kick.Phase == KickPhase.Result)
+                    Drive.ResolveSpecial(Kick.IsBlocked ? PlayEndReason.FieldGoalBlocked
+                        : Kick.IsGood ? PlayEndReason.FieldGoalGood : PlayEndReason.FieldGoalMissed,
+                        Math.Max(1, Match.ActivePlay!.Series.OwnYardLine - 7));
+                return;
+            }
             if (Action == MatchAction.FieldGoal && HumanOnDefense) Kick!.Update(dt);
             if (Action == MatchAction.FieldGoal && !HumanOnDefense)
             {
@@ -231,9 +317,21 @@ public sealed class FullMatchSession
         if (HumanOnDefense)
         {
             // A timeout can invalidate a previously safe kneel plan.
+            var previousAction = Action;
             Action = MatchStrategy.Choose(Context());
             if (Action == MatchAction.Punt && SpecialTeams == null) SpecialTeams = new(false, Match.Series.OwnYardLine, _random);
             if (Action != MatchAction.Punt) SpecialTeams = null;
+            if (Action == MatchAction.FieldGoal) Kick ??= new(Drive.Plays.LineOfScrimmage);
+            else Kick = null;
+            if (Action != previousAction)
+            {
+                SelectedKickDefense = null;
+                if (_input.OpenPlaybookAtPreSnap && UserDefendingKick)
+                {
+                    OpenDefensiveBrowser();
+                    return;
+                }
+            }
             SnapRemaining -= dt;
         }
         if (!(HumanOnDefense ? SnapRemaining <= 0 : input.Ready)) return;
@@ -247,10 +345,49 @@ public sealed class FullMatchSession
             if (HumanOnDefense)
             {
                 _cpuKickGood = _random.NextDouble() < MatchStrategy.KickProbability(Kick.Distance);
-                Kick.BeginCpuFlight(_cpuKickGood);
+                if (SelectedKickDefense == KickDefenseCall.FieldGoalBlock) Kick.StartBlockRush();
+                else Kick.BeginCpuFlight(_cpuKickGood);
             }
             else Kick.PressSpace();
         }
+    }
+
+    private void OpenDefensiveBrowser()
+    {
+        DefensiveBrowserCursor = UserDefendingKick ? 0 : SuggestedSituation ?? DefensiveBrowserOrder.First();
+    }
+
+    private void BrowseDefense(BrowserInput input)
+    {
+        if (input.Close || input.Toggle && DefensiveBrowserCursor.HasValue)
+        {
+            DefensiveBrowserCursor = null;
+            return;
+        }
+        if (!DefensiveBrowserCursor.HasValue)
+        {
+            if (input.Toggle) OpenDefensiveBrowser();
+            return;
+        }
+        var order = UserDefendingKick ? Enumerable.Range(0, KickDefenseCalls.Count).ToList() : DefensiveBrowserOrder.ToList();
+        if (!UserDefendingKick && SituationalDefenseAvailable)
+            order.AddRange([Drive.Calls.Count, Drive.Calls.Count + 1]);
+        int last = order.Count - 1;
+        int cursor = Math.Clamp(input.Jump < 0 ? 0 : input.Jump > 0 ? last
+            : order.IndexOf(DefensiveBrowserCursor.Value) + input.Move + input.Row * PlaybookBrowser.Columns, 0, last);
+        DefensiveBrowserCursor = input.Suggestion && !UserDefendingKick ? SuggestedSituation ?? order[0]
+            : order[input.Suggestion ? 0 : cursor];
+        if (!input.Select) return;
+        int selection = DefensiveBrowserCursor.Value;
+        if (UserDefendingKick)
+        {
+            SelectedKickDefense = KickDefenseCalls[selection];
+            SpecialTeams?.SelectDefense(SelectedKickDefense.Value);
+            DefensiveBrowserCursor = null;
+        }
+        else if (selection >= Drive.Calls.Count ? Drive.SelectSituationalDefense(selection == Drive.Calls.Count + 1)
+            : Drive.SelectDefense(Drive.Calls[selection].Id))
+            DefensiveBrowserCursor = null;
     }
 
     private void AdvancePreSnap(float dt)

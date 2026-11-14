@@ -11,14 +11,36 @@ public sealed class SpecialTeamsPursuitTests
         public override double NextDouble() => .5;
     }
 
-    private static SpecialTeamsPlay StartReturn(bool kickoff)
+    private static SpecialTeamsPlay StartReturn(bool kickoff, KickDefenseCall? call = null)
     {
         var play = new SpecialTeamsPlay(kickoff, 35, new ReturnableKickRandom());
+        if (call.HasValue) play.SelectDefense(call.Value);
         play.Start();
         for (int tick = 0; play.Phase is SpecialTeamsPhase.Snap or SpecialTeamsPhase.Flight && tick < 600; tick++)
             play.Update(1f / 120, Vector2.Zero, false, true);
         Assert.Equal(SpecialTeamsPhase.Return, play.Phase);
         return play;
+    }
+
+    [Theory]
+    [InlineData(true, KickDefenseCall.ReturnLeft, -1)]
+    [InlineData(true, KickDefenseCall.ReturnRight, 1)]
+    [InlineData(false, KickDefenseCall.ReturnLeft, -1)]
+    [InlineData(false, KickDefenseCall.ReturnRight, 1)]
+    public void LaneBlockerSealsAPursuerAwayFromTheReturn(bool kickoff, KickDefenseCall call, int side)
+    {
+        var play = StartReturn(kickoff, call);
+        for (int i = 0; i < play.Coverage.Count; i++) play.Coverage[i].Position = new(3 + i * 4, 12);
+        play.Kicker.Position = new(26, 12);
+        for (int i = 0; i < play.Blockers.Count; i++) play.Blockers[i].Position = new(3 + i * 4, 115);
+        play.Returner.Position = new(play.ReturnLaneX, 75);
+        var threat = play.Coverage[0];
+        threat.Position = new(play.ReturnLaneX, 69);
+        play.Blockers[0].Position = threat.Position + new Vector2(side * 1.5f, 1);
+        play.Update(.24f, -Vector2.UnitY, false, true);
+        Assert.Contains(threat, play.ActiveReturnBlocks);
+        Assert.True((threat.Position.X - play.ReturnLaneX) * side < -.15f);
+        Assert.Equal(SpecialTeamsPhase.Return, play.Phase);
     }
 
     [Theory]

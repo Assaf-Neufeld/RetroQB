@@ -95,12 +95,14 @@ internal static class TimedLayoutCapture
                 game.FullMatch!.Drive.Snap(); game.FullMatch.Drive.ResolveSpecial(PlayEndReason.Incomplete, 35); Capture("drive-result");
                 game.StartTimedMatch(options.Seed, match: FullMatchScenarioLauncher.Create("late-tying-kick")); Capture("defense-kick");
                 game.StartTimedMatch(options.Seed, match: FullMatchScenarioLauncher.Create("overtime-pairs")); Capture("overtime");
-                var half = new TimedMatch(user, cpu, user.Id, quarterSeconds: 120, regulationPeriods: 2);
-                half.Clock.StartPeriod(2); half.Match.StartPossession(cpu.Id, new());
+                var half = new TimedMatch(user, cpu, user.Id, quarterSeconds: TimedSeason.DefaultQuarterSeconds);
+                half.Clock.StartPeriod(2);
+                game.StartTimedMatch(options.Seed, match: half); Capture("quarter-break");
+                half.Clock.StartPeriod(half.Clock.HalftimePeriod); half.Match.StartPossession(cpu.Id, new());
                 game.StartTimedMatch(options.Seed, match: half); Capture("halftime");
-                game.FullMatch.Timed.Continue(); Capture("defense-after-halftime");
-                game.FullMatch.Match.User.Score = 7; game.FullMatch.Clock.StartPeriod(2); game.FullMatch.Timed.Continue();
-                game.FullMatch.Timed.Advance(0, "layout.final"); game.FullMatch.Timed.Advance(120);
+                game.FullMatch.Update(0, new(Ready: true)); Capture("defense-after-halftime");
+                game.FullMatch.Match.User.Score = 7; game.FullMatch.Clock.StartPeriod(half.Clock.RegulationPeriods); game.FullMatch.Timed.Continue();
+                game.FullMatch.Timed.Advance(0, "layout.final"); game.FullMatch.Timed.Advance(half.Clock.PeriodSeconds);
                 game.FullMatch.Drive.ResolveSpecial(PlayEndReason.Kneel, 19); Capture("final");
                 game.StartTimedMatch(options.Seed, match: new TimedMatch(user, cpu, cpu.Id, start: new(99, 1, 1)));
                 game.FullMatch!.Drive.Snap(); game.FullMatch.Drive.Actors.Qb.Position = new(25, 111);
@@ -113,8 +115,8 @@ internal static class TimedLayoutCapture
                 Capture("punt-flight");
                 game.StartTimedSeason(options.Seed, "", new PlayerRecordStore(Path.Combine(output, "name-preview.json"), MatchRuleset.TwoSidedTimed));
                 game.TimedSeason!.Accept(); var final = game.FullMatch!;
-                final.Match.Opponent.Score = 7; final.Clock.StartPeriod(2); final.Timed.Continue();
-                final.Timed.Advance(0, "layout.final"); final.Timed.Advance(120); final.Drive.ResolveSpecial(PlayEndReason.Kneel, 19);
+                final.Match.Opponent.Score = 7; final.Clock.StartPeriod(final.Clock.RegulationPeriods); final.Timed.Continue();
+                final.Timed.Advance(0, "layout.final"); final.Timed.Advance(final.Clock.PeriodSeconds); final.Drive.ResolveSpecial(PlayEndReason.Kneel, 19);
                 game.TimedSeason.Accept(); Capture("name-after-season");
                 game.StartTimedSeason(options.Seed, "", new PlayerRecordStore(Path.Combine(output, "victory-preview.json"), MatchRuleset.TwoSidedTimed));
                 for (int stage = 0; stage < 2; stage++)
@@ -122,8 +124,8 @@ internal static class TimedLayoutCapture
                     game.TimedSeason!.Accept();
                     var victory = game.FullMatch!;
                     victory.Match.User.Score = 14; victory.Match.Opponent.Score = 7;
-                    victory.Clock.StartPeriod(2); victory.Timed.Continue();
-                    victory.Timed.Advance(0, "layout.victory"); victory.Timed.Advance(120);
+                    victory.Clock.StartPeriod(victory.Clock.RegulationPeriods); victory.Timed.Continue();
+                    victory.Timed.Advance(0, "layout.victory"); victory.Timed.Advance(victory.Clock.PeriodSeconds);
                     victory.Drive.ResolveSpecial(PlayEndReason.Kneel, 19);
                     Capture(stage == 0 ? "regular-season-victory" : "playoff-victory");
                     game.TimedSeason.Accept();

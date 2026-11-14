@@ -34,6 +34,8 @@ public sealed class FieldGoalAttempt
     public float FlightProgress { get; private set; }
     public float LateralError { get; private set; }
     public bool IsGood { get; private set; }
+    public bool IsBlocked { get; private set; }
+    public KickBlockRush? BlockRush { get; private set; }
     public int OpponentPoints => IsGood ? 3 : 7;
     public string Result { get; private set; } = "";
     public string ScoringResult => $"{Result} | AWAY +{OpponentPoints}";
@@ -48,10 +50,31 @@ public sealed class FieldGoalAttempt
 
     internal void BeginCpuFlight(bool good)
     {
-        if (Phase != KickPhase.Setup) throw new InvalidOperationException("CPU kick already started.");
+        if (Phase is not (KickPhase.Setup or KickPhase.Snap)) throw new InvalidOperationException("CPU kick already started.");
         Power = 1; SnapProgress = 1; LateralError = good ? 0 : 2;
         IsGood = good; Result = good ? "FIELD GOAL GOOD! +3" : "WIDE RIGHT";
         Phase = KickPhase.Flight;
+    }
+
+    internal void StartBlockRush()
+    {
+        BlockRush = new(SnapStart + new Vector2(9, 2), HolderSpot, .85f);
+        Phase = KickPhase.Snap;
+    }
+
+    internal void UpdateBlockRush(float dt, bool jump, bool cpuGood)
+    {
+        var rush = BlockRush!;
+        bool blocked = rush.Update(dt, jump);
+        SnapProgress = Math.Min(1, rush.Progress * 1.6f);
+        if (rush.Progress < 1) return;
+        if (blocked)
+        {
+            IsBlocked = true;
+            Result = "FIELD GOAL BLOCKED";
+            Phase = KickPhase.Result;
+        }
+        else BeginCpuFlight(cpuGood);
     }
 
     public void PressSpace()

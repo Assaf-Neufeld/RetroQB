@@ -3,6 +3,8 @@ namespace RetroQB.Input;
 /// <summary>Input boundary shared by the keyboard and scripted development runs.</summary>
 public interface IGameInput : IPlayerMovementInput
 {
+    bool OpenPlaybookAtPreSnap => false;
+    bool IsBlockJumpPressed() => false;
     RetroQB.Gameplay.BrowserInput GetBrowserInput() => new();
     bool IsFocused() => true;
     bool IsEscapePressed() => false;

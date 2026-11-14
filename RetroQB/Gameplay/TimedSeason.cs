@@ -32,15 +32,17 @@ public sealed class TimedSeason
     public string StorageMessage => _store.StatusMessage;
 
     private readonly Defense.DefensiveEngineMode _engine;
-    public TimedSeason(IGameInput input, int seed, TeamDefinition team, string playerName, PlayerRecordStore store, double quarterSeconds = 180, bool arcadeRules = false, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production)
+    public const double DefaultQuarterSeconds = 90;
+
+    public TimedSeason(IGameInput input, int seed, TeamDefinition team, string playerName, PlayerRecordStore store, double quarterSeconds = DefaultQuarterSeconds, bool arcadeRules = false, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production)
     {
         if (store.Ruleset != MatchRuleset.TwoSidedTimed) throw new ArgumentException("Timed seasons need a timed leaderboard.");
         _engine = engine; _input = input; _seed = seed; Team = team; PlayerName = PlayerRecordStore.NormalizeName(playerName);
-        _store = store; _arcadeRules = arcadeRules; _quarterSeconds = arcadeRules ? 120 : quarterSeconds; Current = CreateMatch();
+        _store = store; _arcadeRules = arcadeRules; _quarterSeconds = quarterSeconds; Current = CreateMatch();
     }
 
     private FullMatchSession CreateMatch()
-        => new(_input, unchecked(_seed + (int)Stage * 7919), new(Team, TeamCatalog.ForStage(Stage), Team.Id, Stage, quarterSeconds: _quarterSeconds, regulationPeriods: _arcadeRules ? 2 : 4, specialTeams: _arcadeRules), _engine);
+        => new(_input, unchecked(_seed + (int)Stage * 7919), new(Team, TeamCatalog.ForStage(Stage), Team.Id, Stage, quarterSeconds: _quarterSeconds, specialTeams: _arcadeRules), _engine);
 
     public void EditName(string text, bool backspace)
     {
@@ -91,7 +93,7 @@ public sealed class TimedSeason
         var match = Current.Match;
         foreach (var result in match.History.Where(r => r.Event.OffenseId == Team.Id))
         {
-            if (result.Event.Reason is PlayEndReason.FieldGoalGood or PlayEndReason.FieldGoalMissed or PlayEndReason.Punt or PlayEndReason.Kickoff) continue;
+            if (result.Event.Reason is PlayEndReason.FieldGoalGood or PlayEndReason.FieldGoalMissed or PlayEndReason.FieldGoalBlocked or PlayEndReason.Punt or PlayEndReason.Kickoff) continue;
             var play = match.StartOf(result.Event.PlayId);
             summary.RecordPlay(new() { Down = play.Series.Down, Distance = play.Series.Distance, Gain = result.Gain,
                 WasRun = result.Event.Stats?.Rush is RushingRole.Quarterback or RushingRole.RunningBack,

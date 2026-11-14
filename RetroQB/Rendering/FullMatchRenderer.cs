@@ -55,20 +55,20 @@ public sealed class FullMatchRenderer
         else if (session.SpecialTeams is { } teams)
             SpecialTeamsRenderer.Draw(teams, offense.PrimaryColor, defense.PrimaryColor, session.UserReceivingKick, session.HandoffHighlight);
         else if (session.Kick != null)
-            FieldGoalRenderer.DrawOnField(session.Kick, d.Plays.LineOfScrimmage, offense.PrimaryColor, defense.PrimaryColor);
-        else if (session.Browser.IsOpen && session.Browser.Actors is { } preview)
         {
-            var rect = Constants.FieldRect;
-            Raylib.BeginScissorMode((int)rect.X, (int)rect.Y, (int)rect.Width, (int)rect.Height);
-            Gameplay.Controllers.DrawingController.DrawRouteOverlay(preview.Receivers, preview.Blockers, session.Browser.Preview!, d.Plays.LineOfScrimmage);
-            foreach (var actor in preview.Receivers.Cast<Entity>().Concat(preview.Blockers).Append(preview.Qb)) actor.Draw();
-            foreach (var defender in d.Actors.Defenders) defender.Draw();
-            preview.Ball.Draw();
-            Raylib.EndScissorMode();
+            FieldGoalRenderer.DrawOnField(session.Kick, d.Plays.LineOfScrimmage, offense.PrimaryColor, defense.PrimaryColor);
+            if (session.Kick.Phase == KickPhase.Snap && session.Kick.BlockRush is { } rush)
+                SpecialTeamsRenderer.DrawBlocker(rush, defense.PrimaryColor);
         }
         else
         {
-            if (!d.Live && d.LastResult == null && defending) DefensivePlayRenderer.DrawAssignments(assignment);
+            if (!d.Live && d.LastResult == null && defending)
+            {
+                var rect = Constants.FieldRect;
+                Raylib.BeginScissorMode((int)rect.X, (int)rect.Y, (int)rect.Width, (int)rect.Height);
+                DefensivePlayDiagram.Draw(d.CompiledPlan, assignment, Constants.WorldToScreen);
+                Raylib.EndScissorMode();
+            }
             if (!d.Live && d.LastResult == null && !defending)
             {
                 var rect = Constants.FieldRect;
@@ -82,7 +82,7 @@ public sealed class FullMatchRenderer
                 13, session.HandoffHighlight);
             if (!defending) DrawReceiverLabels(d);
         }
-        if (defending && ShowsScrimmageCoverage(session)) DefensivePlayRenderer.DrawCoverage(recorded?.CompiledPlan ?? (frame == null ? d.CompiledPlan : null),
+        if (defending && (frame != null || d.Live) && ShowsScrimmageCoverage(session)) DefensivePlayRenderer.DrawCoverage(recorded?.CompiledPlan ?? (frame == null ? d.CompiledPlan : null),
             frame?.DefensiveDecision ?? (frame == null ? d.Execution.DefenseRuntime?.Current : null));
         var summary = frame == null ? CompletedDriveSummary.From(session) : null;
         MatchPlayPanelRenderer.Draw(session, defending, season?.Complete == true && frame == null, summary);
@@ -93,9 +93,18 @@ public sealed class FullMatchRenderer
         {
             if (season?.Complete == true) DrawSeasonFinish(season, returnToMenu);
             else if (season != null && session.Timed.Finished) DrawSeasonResult(season);
-            else if (session.IsHalftime || session.DelayPenaltyYards != null) DrawMatchNotice(session);
+            else if (session.IsQuarterBreak || session.IsRegulationEnd || session.DelayPenaltyYards != null) DrawMatchNotice(session);
             else if (summary != null) DrawDriveSummary(session, summary);
-            else if (session.Browser.IsOpen) PlaybookBrowserRenderer.Draw(session.Browser, d.Plays.SelectedPlay);
+            else if (MatchHudPresentation.Selecting(session))
+            {
+                if (session.DefensiveBrowserCursor.HasValue)
+                {
+                    if (session.UserDefendingKick) PlaybookBrowserRenderer.DrawKickDefense(session);
+                    else if (session.Action == MatchAction.Scrimmage) PlaybookBrowserRenderer.DrawDefense(session);
+                }
+                else if (session.Action == MatchAction.Scrimmage && session.Browser.IsOpen) PlaybookBrowserRenderer.Draw(session.Browser, playSeconds: c.PlaySeconds,
+                    timeoutNotice: session.TimeoutNotice, timeouts: session.UserTimeouts);
+            }
         }
         if (!session.ShowStatistics && (c.Suspension & (ClockSuspension.Pause | ClockSuspension.FocusLoss)) != 0)
         {
@@ -118,12 +127,13 @@ public sealed class FullMatchRenderer
     private static void DrawMatchNotice(FullMatchSession session)
     {
         bool halftime = session.IsHalftime;
-        Color accent = halftime ? Palette.Cyan : Palette.Gold;
+        bool quarterBreak = session.IsQuarterBreak || session.IsRegulationEnd;
+        Color accent = quarterBreak ? Palette.Cyan : Palette.Gold;
         var panel = OverlayChromeRenderer.DrawWindowCentered(620, 340, accent, OverlayVariant.Modal, 40, 40);
         var text = new HudContent(new(panel.X + 10, panel.Y, panel.Width - 20, panel.Height), HudLayout.Current,
             bottom: panel.Y + panel.Height - 64);
         text.Y = panel.Y + 28;
-        text.Line(halftime ? "HALFTIME" : "DELAY OF GAME", accent, 32);
+        text.Line(quarterBreak ? session.Status : "DELAY OF GAME", accent, 32);
         text.Y += 12;
         if (halftime)
         {
@@ -131,6 +141,14 @@ public sealed class FullMatchRenderer
             text.Wrapped($"{session.Match.Opponent.Definition.Name}: {session.Match.Opponent.Score}", size: 22, maxLines: 2);
             text.Y += 10;
             text.Wrapped($"{session.Match.Team(session.Match.SecondHalfReceiverId).Definition.Name} receives to start the second half.", size: 18);
+            text.Line("Both teams have three timeouts for the second half.", Palette.Muted, 15);
+        }
+        else if (quarterBreak)
+        {
+            text.Wrapped(ScoreLine(session.Match), size: 20);
+            text.Line("The game clock is stopped.", size: 19);
+            text.Wrapped(session.IsRegulationEnd ? "The score is tied. Each team gets a possession in overtime."
+                : "Choose your next play when the quarter begins.", Palette.Muted, size: 17);
         }
         else
         {
@@ -142,7 +160,9 @@ public sealed class FullMatchRenderer
         }
         text.Y = panel.Y + panel.Height - 48;
         // Use the full panel bounds for the persistent acknowledgement prompt.
-        GameplayHud.Text(halftime ? "Space: start second half" : "Space: acknowledge penalty", text.X, text.Y,
+        string prompt = halftime ? "Space: start second half" : session.IsRegulationEnd ? "Space: start overtime"
+            : quarterBreak ? $"Space: start {session.Clock.PeriodLabel}" : "Space: acknowledge penalty";
+        GameplayHud.Text(prompt, text.X, text.Y,
             text.Width, 20, accent);
     }
 
@@ -184,7 +204,7 @@ public sealed class FullMatchRenderer
             }
             labels.Add(box);
             Raylib.DrawRectangleRec(box, Palette.HudSurface);
-            Raylib.DrawText(label, (int)box.X + 3, (int)box.Y + 2, 14, Palette.Gold);
+            Raylib.DrawText(label, (int)box.X + 3, (int)box.Y + 2, 14, PlayDiagramStyle.Receiver(receiver.Index));
         }
     }
 
@@ -247,10 +267,9 @@ public sealed class FullMatchRenderer
 
     private static void DrawPregame(TimedSeason season)
     {
+        string duration = TimeSpan.FromSeconds(season.Current.Clock.PeriodSeconds).ToString(@"m\:ss");
         PregameRenderer.Draw(season.Team.Offense, season.Current.Match.Opponent.DefensiveAttributes, season.Stage,
-            season.Current.Clock.RegulationPeriods == 2
-                ? "TWO 2-MINUTE HALVES  /  YOU RECEIVE FIRST  /  NAME ENTRY AFTER THE SEASON"
-                : "FOUR TIMED QUARTERS  /  PLAY OFFENSE AND DEFENSE");
+            $"FOUR {duration} QUARTERS  /  YOU RECEIVE FIRST  /  THREE TIMEOUTS PER HALF");
     }
 
     private static void DrawSeasonResult(TimedSeason season)

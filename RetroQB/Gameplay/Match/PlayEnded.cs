@@ -7,7 +7,7 @@ namespace RetroQB.Gameplay;
 public enum PlayEndReason
 {
     Tackle, Sack, OutOfBounds, Incomplete, PassDefended, Interception,
-    Touchdown, Safety, FieldGoalGood, FieldGoalMissed, Punt, Kneel, Kickoff
+    Touchdown, Safety, FieldGoalGood, FieldGoalMissed, Punt, Kneel, Kickoff, FieldGoalBlocked
 }
 
 public enum RushingRole { None, Quarterback, RunningBack }

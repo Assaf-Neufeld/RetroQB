@@ -22,7 +22,7 @@ Your team always attacks up-screen and defends the bottom end zone. The field st
 
 The left **YOUR PLAY** panel holds calls, assignments, and controls. The right **GAME STATUS** panel holds scores, all clocks/countdowns, field position, and recent results. Both panels share the same styling; compact windows reserve more space for the field. See the [gameplay UI verification](docs/gameplay-ui-verification.md).
 
-Each game has two two-minute halves (H1 and H2), a 20-second play clock, and three timeouts per half. Possession changes put you on the other side of the ball. Touchdowns score seven, field goals three, and safeties two, only for the scoring team. Reaching 21 does not end the game. Tied regulation uses paired possessions from the opponent's 25; both teams get an attempt before a winner is decided.
+Each game has four 90-second quarters and a 20-second play clock. Each team gets three timeouts for Q1–Q2 and three fresh timeouts at halftime for Q3–Q4. Press C between plays to stop the game clock until the next snap. After a quarter ends, press Space to continue and choose the next play. Possession changes put you on the other side of the ball. Touchdowns score seven, field goals three, and safeties two, only for the scoring team. Reaching 21 does not end the game. Tied regulation uses paired possessions from the opponent's 25; both teams get an attempt before a winner is decided.
 
 On offense, choose from ten situational pass calls and ten run calls drawn from the 108-call catalog. Route and blocking previews show the selected assignment, including run lanes, screen escorts, and moving QB paths. The CPU uses that catalog too. See the [playbook guide](docs/playbook-expansion.md).
 
@@ -46,7 +46,7 @@ At a final result, Enter accepts the game and advances after a win. After a loss
 | Offensive pass call / defensive call before snap | 1–9, 0 |
 | Offensive run call before snap | Q W E R T Y U I O P |
 | Flip offensive call | X |
-| Open full offensive playbook before snap | L |
+| Open offensive or defensive playbook before snap | L |
 | Flip defensive pressure before snap | R |
 | Cycle defensive pressure variant before snap | E |
 | Cycle defensive personnel / front before snap | Q / W |
@@ -67,9 +67,13 @@ Halftime displays a window with the score and second-half receiver. Delay of gam
 
 Sprint/turbo lasts up to 1.5 seconds while moving, followed by a 3-second recharge. Releasing Shift or stopping early also ends the burst and starts recharge. Holding Shift automatically starts another burst once ready. Human and CPU ball carriers share these limits, including punt/kickoff returns; the controlled linebacker can burst too. Catches and handoffs preserve the offensive turbo budget, and each new play starts ready. The live controls panel shows remaining turbo or recharge time; paused time does not recharge it.
 
-In the offensive playbook, use Up/Down to browse, Page Up/Down to page, and Home/End to jump. T cycles pass/run, ] cycles formation, C cycles category, and D cycles concept. F shows favorites; G stars or unstars the previewed call. X flips the preview, Enter selects it, and L/Esc closes the browser. Backspace clears filters. Browsing keeps the normal play clock running; navigation does not snap or change the active call. The selected call appears in the usual 10-pass/10-run quick sheet.
+The playbook opens before scrimmage plays on both sides of the ball. Use the arrow keys to browse diagrams, S to find the coach's suggestion, Enter to call the highlighted play, and L or Esc to close. Space starts the play from the field. The offensive play clock keeps running while you browse. On defense, the CPU cadence waits while the playbook is open.
+
+On offense, Page Up and Page Down browse all 108 calls. Home and End jump to the first and last entries. T cycles pass/run, ] cycles formation, J cycles category, D cycles concept, and Backspace clears filters. F shows favorites, G toggles a favorite, and X flips the highlighted diagram.
 
 Favorites use permanent call IDs and are saved to `%LOCALAPPDATA%\RetroQB\playbook-favorites.json`. They survive matchup restart and relaunch. Missing calls are ignored, and unreadable preferences start an empty favorites list. If saving fails, the choice remains available for the current session.
+
+The defensive playbook includes Hail Mary Prevent and Goal Line Stand. On a receiving kickoff or punt, choose Return Left or Return Right to set the blockers' lane. Against a punt or field goal, choose its block call and press X when **JUMP NOW** appears. A successful block gives the receiving team possession near the kick spot.
 
 For a field goal, press K before the snap, then Space to snap. Once the holder is ready, use Space to start the meter, lock power, and lock accuracy in the green zones. Distance includes the end zone and snap; attempts beyond 80 yards are unavailable, with kicks beyond 65 yards rated extreme difficulty. A miss changes possession without awarding points. Select another offensive call before snapping to leave kick setup. Punts are available only on fourth down in regulation. B selects the punt formation; Space snaps to the punter, who kicks downfield. On fourth down, the CPU considers field-goal distance, yards to gain, field position, and game urgency; it normally punts when backed up or facing a longer gap. Extreme-range attempts are reserved for game-changing situations.
 

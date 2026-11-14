@@ -175,6 +175,45 @@ public sealed class DefensiveDrive
 
     public IReadOnlyList<DefensivePlayDefinition> Calls => DefensivePlaybook.ForEngine(Engine);
 
+    internal ResolvedDefensivePlan? PreviewPlan(string id) => _compiledCalls.GetValueOrDefault(id);
+    internal ResolvedDefensivePlay? PreviewLegacyDefense(string id) => _defensiveCalls.GetValueOrDefault(id);
+
+    private ResolvedDefensivePlan? _situationalSource;
+    private ResolvedDefensivePlan? _goalLinePreview, _preventPreview;
+
+    internal ResolvedDefensivePlan? PreviewSituationalDefense(bool goalLine)
+    {
+        if (CompiledPlan is not { } prior) return null;
+        if (!ReferenceEquals(_situationalSource, prior))
+        {
+            _situationalSource = prior;
+            _goalLinePreview = Compile(true);
+            _preventPreview = Compile(false);
+        }
+        return goalLine ? _goalLinePreview : _preventPreview;
+
+        ResolvedDefensivePlan? Compile(bool shortYardage)
+        {
+            try
+            {
+                return DefensivePlanCompiler.Compile(prior.Offense, DefensiveCallDefinition.Get(shortYardage ? "def.cover1" : "def.cover4"),
+                    shortYardage ? DefensePackage.Base : DefensePackage.Dime, prior.ResolutionSeed,
+                    front: shortYardage ? DefensiveFront.ShortYardage : DefensiveFront.Wide);
+            }
+            catch (ArgumentException) { return null; }
+        }
+    }
+
+    internal bool SelectSituationalDefense(bool goalLine)
+    {
+        if (!HumanOnDefense || Live || LastResult != null || Complete || PreviewSituationalDefense(goalLine) is not { } plan)
+            return false;
+        ApplyCompiledPlan(plan, retainOffense: true);
+        SelectedDefense = new(SelectedDefense.Definition with { Name = goalLine ? "Goal Line Stand" : "Hail Mary Prevent" },
+            SelectedDefense.Assignments);
+        return true;
+    }
+
     public bool SelectDefense(string id)
     {
         if (Live || Complete || LastResult != null || !HumanOnDefense) return false;

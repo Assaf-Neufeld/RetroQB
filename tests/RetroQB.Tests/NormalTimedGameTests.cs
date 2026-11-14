@@ -36,7 +36,7 @@ public sealed class NormalTimedGameTests : IDisposable
         input.Team = null; input.Text = "Release Player";
         game.Update(0); input.Enter = false;
         Assert.False(game.TimedSeason.Pregame); Assert.Empty(game.TimedSeason.PlayerName);
-        Assert.Equal(120, game.FullMatch!.Clock.RemainingSeconds); Assert.Equal(2, game.FullMatch.Clock.RegulationPeriods);
+        Assert.Equal(90, game.FullMatch!.Clock.RemainingSeconds); Assert.Equal(4, game.FullMatch.Clock.RegulationPeriods);
         Assert.Equal(RetroQB.Gameplay.Defense.DefensiveEngineMode.Production, game.FullMatch.Drive.Engine);
         Assert.NotNull(game.FullMatch.Drive.CompiledPlan);
         Assert.NotNull(game.FullMatch.Drive.Execution.DefenseRuntime);
@@ -44,6 +44,44 @@ public sealed class NormalTimedGameTests : IDisposable
         Assert.NotNull(game.FullMatch.Drive.LastResult);
         input.Space = true; game.Update(0); input.Space = false;
         return (game, input, records);
+    }
+
+    [Fact]
+    public void TimeoutWorksInTheOpenPlaybookAndRefreshesOnlyAtHalftime()
+    {
+        var user = TeamCatalog.Get("ballers");
+        var opponent = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var session = new FullMatchSession(new InputManager(_ => false), 101,
+            new(user, opponent, user.Id, quarterSeconds: TimedSeason.DefaultQuarterSeconds));
+
+        Assert.True(session.Browser.IsOpen);
+        session.Update(1, new(Timeout: true, Ready: true));
+        Assert.True(session.Browser.IsOpen);
+        Assert.Equal(2, session.UserTimeouts);
+        Assert.Equal("YOUR TIMEOUT", session.TimeoutNotice);
+        Assert.Equal(90, session.Clock.RemainingSeconds);
+        Assert.False(session.Drive.Live);
+
+        session.Update(0, new(Browser: new(Select: true)));
+        session.Update(0, new(Ready: true));
+        session.Timed.Advance(90);
+        session.Drive.ResolveSpecial(PlayEndReason.Kneel, 19);
+        Assert.Equal("END OF Q1", session.Status);
+        Assert.Equal(2, session.UserTimeouts);
+        session.Update(30);
+        Assert.Equal(ClockPhase.PeriodBreak, session.Clock.Phase);
+        session.Update(0, new(Ready: true));
+        Assert.True(session.Browser.IsOpen);
+        Assert.False(session.Drive.Live);
+        Assert.Equal(90, session.Clock.RemainingSeconds);
+
+        session.Update(0, new(Browser: new(Select: true)));
+        session.Update(0, new(Ready: true));
+        session.Timed.Advance(90);
+        session.Drive.ResolveSpecial(PlayEndReason.Kneel, 18);
+        Assert.True(session.IsHalftime);
+        Assert.Equal(3, session.UserTimeouts);
+        Assert.Equal(3, session.Clock.Timeouts(opponent.Id));
     }
 
     [Fact]
@@ -71,7 +109,7 @@ public sealed class NormalTimedGameTests : IDisposable
         {
             var s = game.FullMatch!;
             Assert.Equal(OffensiveTeamPresets.All[2].Name, s.Match.User.Definition.Name);
-            Assert.Equal(MatchRuleset.TwoSidedTimed, s.Match.Ruleset); Assert.InRange(s.Clock.RemainingSeconds, 100, 120);
+            Assert.Equal(MatchRuleset.TwoSidedTimed, s.Match.Ruleset); Assert.InRange(s.Clock.RemainingSeconds, 70, 90);
             input.Space = true; game.Update(0); input.Space = false;
             s.Drive.Actors.Qb.Position = new(25, 111); game.Update(.01f);
             Assert.Equal(7, s.Match.User.Score); Assert.Equal(0, s.Match.Opponent.Score);
@@ -105,7 +143,7 @@ public sealed class NormalTimedGameTests : IDisposable
         var (game, input, records) = Start(); using (game)
         {
             var s = game.FullMatch!; s.Match.Opponent.Score = 7;
-            s.Clock.StartPeriod(2); s.Timed.Continue(); s.Timed.Advance(0, "fixture.final"); s.Timed.Advance(120);
+            s.Clock.StartPeriod(4); s.Timed.Continue(); s.Timed.Advance(0, "fixture.final"); s.Timed.Advance(90);
             s.Drive.ResolveSpecial(PlayEndReason.Kneel, 19);
             input.Enter = true; game.Update(0);
             Assert.True(game.TimedSeason!.Complete); Assert.False(game.TimedSeason.Saved);

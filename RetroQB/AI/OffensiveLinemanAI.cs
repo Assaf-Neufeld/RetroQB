@@ -52,8 +52,10 @@ public static class OffensiveLinemanAI
         }
     }
 
-    public static void DrawRoutes(IReadOnlyList<Blocker> blockers, ResolvedPlay play, float lineOfScrimmage)
+    public static void DrawRoutes(IReadOnlyList<Blocker> blockers, ResolvedPlay play, float lineOfScrimmage,
+        Func<Vector2, Vector2>? project = null, float scale = 1)
     {
+        project ??= Constants.WorldToScreen;
         foreach (var blocker in blockers)
         {
             var job = play.Screen?.LineEscorts.GetValueOrDefault(blocker.LineSlot) ?? blocker.BlockingAssignment;
@@ -63,11 +65,11 @@ public static class OffensiveLinemanAI
                 play.Quarterback.AtLineOfScrimmage(lineOfScrimmage), play.Screen is { } screen
                     ? OffensiveGeometry.At(screen.CatchOffset, lineOfScrimmage) : null))
             {
-                DrawRoute(start, end);
+                DrawRoute(project(start), project(end), scale);
                 start = end;
             }
             if (play.RunPlan?.Combinations.SingleOrDefault(c => c.ReleaseSlot == blocker.LineSlot) is { } combo)
-                DrawRoute(start, OffensiveGeometry.At(combo.SecondLevel, lineOfScrimmage));
+                DrawRoute(project(start), project(OffensiveGeometry.At(combo.SecondLevel, lineOfScrimmage)), scale);
         }
     }
 
@@ -172,22 +174,15 @@ public static class OffensiveLinemanAI
 
     private static readonly Color OlRouteColor = new(255, 214, 74, 100);
 
-    private static void DrawRoute(Vector2 start, Vector2 end)
+    private static void DrawRoute(Vector2 start, Vector2 end, float scale)
     {
-        Vector2 a = Constants.WorldToScreen(start);
-        Vector2 b = Constants.WorldToScreen(end);
-        Raylib.DrawLineEx(a, b, 2.0f, OlRouteColor);
-
+        Raylib.DrawLineEx(start, end, 2 * scale, OlRouteColor);
         Vector2 dir = end - start;
         if (dir.LengthSquared() > 0.001f)
         {
             dir = Vector2.Normalize(dir);
-            Vector2 perp = new Vector2(-dir.Y, dir.X);
-            Vector2 orthoStart = end - perp * 0.8f;
-            Vector2 orthoEnd = end + perp * 0.8f;
-            Vector2 oA = Constants.WorldToScreen(orthoStart);
-            Vector2 oB = Constants.WorldToScreen(orthoEnd);
-            Raylib.DrawLineEx(oA, oB, 2.0f, OlRouteColor);
+            Vector2 cap = new Vector2(-dir.Y, dir.X) * 4 * scale;
+            Raylib.DrawLineEx(end - cap, end + cap, 2 * scale, OlRouteColor);
         }
     }
 

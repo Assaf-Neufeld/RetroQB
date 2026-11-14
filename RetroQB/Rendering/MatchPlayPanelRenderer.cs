@@ -44,9 +44,11 @@ internal static class MatchPlayPanelRenderer
         else if (frame == null && session.SpecialTeams is { } special)
         {
             content.Line(special.IsKickoff ? "KICKOFF" : "PUNT", Palette.Muted, layout.Hint);
-            content.Wrapped(session.UserReceivingKick ? "YOU: KICK RETURNER" : "YOU: COVERAGE LINEBACKER", Palette.Gold);
+            content.Wrapped(session.SelectedKickDefense is { } call ? PlaybookBrowserRenderer.KickName(call)
+                : session.UserReceivingKick ? "YOU: KICK RETURNER" : "YOU: COVERAGE LINEBACKER", Palette.Gold);
             content.Section("YOUR JOB");
-            content.Wrapped(session.UserReceivingKick ? "Follow your blockers and find the open return lane." : "Beat the blockers, contain the return, and make the tackle.");
+            content.Wrapped(special.Phase == SpecialTeamsPhase.Snap && special.BlockRush != null ? "Press X when JUMP NOW appears."
+                : session.UserReceivingKick ? "Follow your blockers and find the open return lane." : "Beat the blockers, contain the return, and make the tackle.");
             if (selecting && !special.IsKickoff && !session.UserReceivingKick)
                 content.Wrapped("Select a pass or run to cancel punt.", Palette.Muted, size: layout.Hint);
         }
@@ -55,6 +57,11 @@ internal static class MatchPlayPanelRenderer
             content.Line(session.HumanOnDefense ? "CPU FIELD GOAL" : "FIELD GOAL", Palette.Muted, layout.Hint);
             content.Line($"{kick.Distance:0} YARDS | 3 POINTS", Palette.Gold);
             content.Wrapped(kick.Difficulty, Palette.Muted);
+            if (session.HumanOnDefense && session.SelectedKickDefense is { } call)
+            {
+                content.Line(PlaybookBrowserRenderer.KickName(call), Palette.Gold);
+                if (call == KickDefenseCall.FieldGoalBlock) content.Wrapped("Press X when JUMP NOW appears.");
+            }
             if (!session.HumanOnDefense)
             {
                 content.Section("KICK TIMING");
@@ -79,12 +86,13 @@ internal static class MatchPlayPanelRenderer
             if (plan != null) content.Wrapped(DefensivePlanPresentation.PressureSummary(plan, decision), Palette.Muted, 3, layout.Hint);
             if (selecting)
             {
-                content.Section("DEFENSIVE CALLS | 1-9 / 0");
-                string selected = plan?.RequestedCall.Id ?? assignment.Definition.Id;
-                for (int i = 0; i < drive.Calls.Count; i++)
-                    content.Row(((i + 1) % 10).ToString(), drive.Calls[i].Name, selected == drive.Calls[i].Id, drive.SupportsDefense(drive.Calls[i].Id));
-                if (drive.Calls.Any(call => !drive.SupportsDefense(call.Id)))
-                    content.Wrapped("Muted calls are unavailable. Select one to see why.", Palette.Muted, 2, layout.Hint);
+                content.Section("ON THE FIELD");
+                content.Line("Cyan: short zone / help", DefensivePlayDiagram.Zone);
+                content.Line("Blue: deep zone", DefensivePlayDiagram.Deep);
+                content.Line("Green: match coverage", DefensivePlayDiagram.Match);
+                content.Line("Purple: man coverage", DefensivePlayDiagram.Man);
+                content.Line("Red: rush", DefensivePlayDiagram.Rush);
+                content.Line("Gold: your defender", Palette.Gold);
             }
             else if (decision != null && (decision.Observation.ConfirmedCarrier && decision.Run != null || decision.Coverage != null))
             {
@@ -120,9 +128,11 @@ internal static class MatchPlayPanelRenderer
 
             if (selecting)
             {
-                Bank(drive.Plays.PassPlays, "PASS | 1-9 / 0", "1234567890");
-                Bank(drive.Plays.RunPlays, "RUN | Q-P", "QWERTYUIOP");
-                content.Wrapped(drive.Plays.GetSuggestedPlayLabel(), Palette.Cyan, 2, layout.Hint);
+                content.Section("ON THE FIELD");
+                content.Line("Receiver keys match route colors.", Palette.Muted, layout.Hint);
+                content.Line("Orange: run path", PlayDiagramStyle.Run);
+                content.Line("Yellow: blocking", Palette.Yellow);
+                content.Line("Dotted white: backfield action", PlayDiagramStyle.Exchange);
             }
             else
             {
@@ -131,16 +141,6 @@ internal static class MatchPlayPanelRenderer
                 content.Wrapped(call.Family == PlayType.Pass ? "Move in the pocket. Press a receiver key to throw." : "Follow the highlighted blocking lane and find space.");
             }
 
-            void Bank(IReadOnlyList<ResolvedPlay> calls, string title, string keys)
-            {
-                content.Section(title);
-                for (int i = 0; i < calls.Count; i++)
-                {
-                    bool duplicate = calls.Count(c => c.Name == calls[i].Name) > 1;
-                    string name = calls[i].Name + (duplicate ? " / " + calls[i].Definition.Info.Formation : "");
-                    content.Row(keys[i].ToString(), name, call.Id == calls[i].Id);
-                }
-            }
         }
     }
 
@@ -153,17 +153,21 @@ internal static class MatchPlayPanelRenderer
         if (session.DelayPenaltyYards != null) return "Space: acknowledge penalty\nTab: statistics | Esc: pause\nZ: restart";
         if (session.Drive.LastResult != null || session.Clock.Phase == ClockPhase.PeriodBreak)
         {
-            string action = session.IsHalftime ? "Start second half" : summary?.ContinueAction ?? "Continue";
-            return $"Space: {action}{replay}\nTab: statistics | Esc: pause\nZ: restart";
+            string action = session.IsHalftime ? "Start second half" : session.IsRegulationEnd ? "Start overtime" : session.IsQuarterBreak
+                ? $"Start {session.Clock.PeriodLabel}" : summary?.ContinueAction ?? "Continue";
+            string timeout = session.Clock.Phase == ClockPhase.Result ? "\nC: timeout" : "";
+            return $"Space: {action}{replay}{timeout}\nTab: statistics | Esc: pause\nZ: restart";
         }
         if (session.SpecialTeams is { } special)
         {
+            if (special.Phase == SpecialTeamsPhase.Snap && special.BlockRush != null) return "X: jump when prompted\n" + common;
             if (special.Phase != SpecialTeamsPhase.Setup) return common;
             string action = session.UserReceivingKick ? "Ready to receive" : special.IsKickoff ? "Kick" : "Punt";
-            return $"Space: {action}\n" + common;
+            return $"Space: {action}\n" + (session.UserDefendingKick ? "L: return and block calls\n" : "") + common;
         }
         if (session.Kick is { } kick)
-            return (session.HumanOnDefense ? MatchHudPresentation.Selecting(session) ? "Space: ready\n" : "" : kick.Phase switch
+            return (session.HumanOnDefense ? MatchHudPresentation.Selecting(session) ? "Space: ready\nL: kick defense\n"
+                : kick.Phase == KickPhase.Snap && kick.BlockRush != null ? "X: jump when prompted\n" : "" : kick.Phase switch
             {
                 KickPhase.Setup => "Space: snap\n",
                 KickPhase.Ready => "Space: start power\n",
@@ -180,8 +184,8 @@ internal static class MatchPlayPanelRenderer
             var plan = drive.CompiledPlan;
             string selection = plan == null ? "" : $"Q: {drive.PersonnelSelection} ({plan.Package}) | W: {plan.Front}\nPressure: {plan.Pressure.Selection.Kind}" + (plan.Pressure.Selection.Kind == PressureKind.Base ? "\n" : $" / {plan.Pressure.Selection.Side}\n");
             string feedback = drive.SelectionRejection is { } reason ? reason + "\n" : "";
-            return selection + feedback + "1-9 / 0: switch defense\nE: pressure | R: flip side\nQ: personnel | W: front\nSpace: ready\n" + common;
+            return selection + feedback + "L: playbook | Space: ready\n1-9 / 0: quick call | C: timeout\nE: pressure | R: flip side\nQ: personnel | W: front\n" + common;
         }
-        return "Space: snap | X: flip\nL: playbook | K: field goal\nB: punt | V: kneel\n" + common;
+        return "Space: snap | X: flip\nL: playbook | C: timeout\n1-9 / 0: pass | Q-P: run\nK: field goal | B: punt | V: kneel\n" + common;
     }
 }

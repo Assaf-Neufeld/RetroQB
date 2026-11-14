@@ -203,9 +203,17 @@ public sealed class PlayManager
 
     public string GetSuggestedPlayLabel()
     {
-        var suggested = GetSuggestedPlaySelection();
-        var play = suggested.Type == PlayType.Pass ? PassPlays[suggested.Index] : RunPlays[suggested.Index];
-        return $"{suggested.Type}: {play.Name}";
+        var play = SuggestedPlay;
+        return $"{play.Family}: {play.Name}";
+    }
+
+    internal ResolvedPlay SuggestedPlay
+    {
+        get
+        {
+            var suggested = GetSuggestedPlaySelection();
+            return (suggested.Type == PlayType.Pass ? PassPlays : RunPlays)[suggested.Index];
+        }
     }
 
     private (PlayType Type, int Index) GetSuggestedPlaySelection() =>

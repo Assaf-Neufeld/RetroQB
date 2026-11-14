@@ -82,8 +82,6 @@ public sealed class DrawingController
         bool replayAvailable,
         CrowdBackdropState crowdState, PlayExecutionController? execution = null, FieldGoalAttempt? fieldGoal = null, PlaybookBrowser? browser = null)
     {
-        bool previewing = gameState == GameState.PreSnap && browser?.IsOpen == true && browser.Actors != null;
-        if (previewing) { qb = browser!.Actors!.Qb; ball = browser.Actors.Ball; receivers = browser.Actors.Receivers; blockers = browser.Actors.Blockers; }
         // Apply camera shake offset
         Vector2 shake = _screenEffects.ShakeOffset;
         if (shake != Vector2.Zero)
@@ -122,7 +120,7 @@ public sealed class DrawingController
 
             if (gameState == GameState.PreSnap)
             {
-                DrawRouteOverlay(receivers, blockers, previewing ? browser!.Preview! : playManager.SelectedPlay, playManager.LineOfScrimmage);
+                DrawRouteOverlay(receivers, blockers, playManager.SelectedPlay, playManager.LineOfScrimmage);
             }
 
             foreach (var receiver in receivers)
@@ -131,7 +129,7 @@ public sealed class DrawingController
             }
 
             if ((gameState is GameState.PreSnap or GameState.PlayActive) && playManager.SelectedPlay.Family == PlayType.Pass && ball.State != BallState.HeldByReceiver)
-                if (!previewing) DrawReceiverPriorityLabels(receivers);
+                DrawReceiverPriorityLabels(receivers);
 
             foreach (var blocker in blockers)
             {
@@ -175,7 +173,7 @@ public sealed class DrawingController
         string targetLabel = GetSelectedReceiverPriorityLabel(playManager.SelectedReceiver, receivers);
         _hudRenderer.DrawScoreboard(playManager, lastPlayText, gameState, offensiveTeam, defensiveTeam, currentStage, driveSummaryScrollOffsetFromLatest);
         _hudRenderer.DrawSidePanel(playManager, lastPlayText, targetLabel, gameState, currentStage, replayAvailable, execution?.ExchangeStatus ?? "");
-        if (browser?.IsOpen == true && gameState == GameState.PreSnap) PlaybookBrowserRenderer.Draw(browser, playManager.SelectedPlay, timed: false);
+        if (browser?.IsOpen == true && gameState == GameState.PreSnap) PlaybookBrowserRenderer.Draw(browser, timed: false);
         if (gameState == GameState.FieldGoal && fieldGoal is { } activeKick)
             FieldGoalRenderer.DrawHud(activeKick);
 
@@ -300,9 +298,10 @@ public sealed class DrawingController
     internal static void DrawRouteOverlay(IReadOnlyList<Receiver> receivers, IReadOnlyList<Blocker> blockers, PlayManager playManager)
         => DrawRouteOverlay(receivers, blockers, playManager.SelectedPlay, playManager.LineOfScrimmage);
 
-    internal static void DrawRouteOverlay(IReadOnlyList<Receiver> receivers, IReadOnlyList<Blocker> blockers, ResolvedPlay selected, float los)
+    internal static void DrawRouteOverlay(IReadOnlyList<Receiver> receivers, IReadOnlyList<Blocker> blockers, ResolvedPlay selected, float los,
+        Func<Vector2, Vector2>? project = null, float scale = 1)
     {
-
+        project ??= Constants.WorldToScreen;
         Vector2? screenOrigin = selected.Screen is { } screen ? OffensiveGeometry.At(screen.CatchOffset, los) : null;
         foreach (var receiver in receivers)
         {
@@ -313,14 +312,14 @@ public sealed class DrawingController
                 foreach (var target in BlockingSteering.GetLandmarks(job, receiver.RouteStart.X,
                     los, selected.Quarterback.AtLineOfScrimmage(los), screenOrigin))
                 {
-                    Vector2 a = Constants.WorldToScreen(start);
-                    Vector2 b = Constants.WorldToScreen(target);
-                    Raylib.DrawLineEx(a, b, 2, new Color(255, 214, 74, 100));
+                    Vector2 a = project(start);
+                    Vector2 b = project(target);
+                    Raylib.DrawLineEx(a, b, 2 * scale, new Color(255, 214, 74, 155));
                     Vector2 delta = b - a;
                     if (delta.LengthSquared() > 0.01f)
                     {
-                        Vector2 across = Vector2.Normalize(new Vector2(-delta.Y, delta.X)) * 4;
-                        Raylib.DrawLineEx(b - across, b + across, 2, Palette.Yellow);
+                        Vector2 across = Vector2.Normalize(new Vector2(-delta.Y, delta.X)) * 4 * scale;
+                        Raylib.DrawLineEx(b - across, b + across, 2 * scale, Palette.Yellow);
                     }
                     start = target;
                 }
@@ -334,49 +333,51 @@ public sealed class DrawingController
 
             for (int i = 0; i < points.Count - 1; i++)
             {
-                Vector2 a = Constants.WorldToScreen(points[i]);
-                Vector2 b = Constants.WorldToScreen(points[i + 1]);
+                Vector2 a = project(points[i]);
+                Vector2 b = project(points[i + 1]);
                 var play = selected;
                 bool exchange = i == 0 && play.Backfield.Action != BackfieldAction.None && play.Backfield.Participant == receiver.Slot;
                 bool run = play.BallCarrierSlot == receiver.Slot && play.Family == PlayType.Run;
-                Color color = exchange ? PlayDiagramStyle.Exchange : run ? PlayDiagramStyle.Run : PlayDiagramStyle.Pass;
-                DrawRetroRouteSegment(a, b, !exchange && !settles && i == points.Count - 2, color, run ? 4 : 2,
-                    exchange);
-                if (settles && i == points.Count - 2) Raylib.DrawCircleLines((int)b.X, (int)b.Y, 4, color);
-                if (exchange) Raylib.DrawCircleLines((int)b.X, (int)b.Y, 5, PlayDiagramStyle.Exchange);
+                Color color = exchange ? PlayDiagramStyle.Exchange : run ? PlayDiagramStyle.Run : PlayDiagramStyle.Receiver(receiver.Index);
+                DrawRetroRouteSegment(a, b, !exchange && !settles && i == points.Count - 2, color, run ? 4 : 2.8f,
+                    exchange, scale);
+                if (settles && i == points.Count - 2) Raylib.DrawCircleLines((int)b.X, (int)b.Y, 4 * scale, color);
+                if (exchange) Raylib.DrawCircleLines((int)b.X, (int)b.Y, 5 * scale, PlayDiagramStyle.Exchange);
             }
         }
 
         OffensiveLinemanAI.DrawRoutes(
             blockers.ToList(),
             selected,
-            los);
+            los, project, scale);
         if (selected.QuarterbackPath is { } pocket)
         {
             var points = pocket.At(los).Prepend(selected.Quarterback.AtLineOfScrimmage(los)).ToArray();
             for (int i = 1; i < points.Length; i++)
-                DrawRetroRouteSegment(Constants.WorldToScreen(points[i - 1]), Constants.WorldToScreen(points[i]),
-                    i == points.Length - 1, PlayDiagramStyle.Exchange, 3, true);
+                DrawRetroRouteSegment(project(points[i - 1]), project(points[i]),
+                    i == points.Length - 1, PlayDiagramStyle.Exchange, 3, true, scale);
         }
     }
 
-    private static void DrawRetroRouteSegment(Vector2 a, Vector2 b, bool drawArrow, Color color, float thickness, bool dotted)
+    internal static void DrawRetroRouteSegment(Vector2 a, Vector2 b, bool drawArrow, Color color, float thickness, bool dotted, float scale = 1)
     {
         Vector2 delta = b - a;
         float length = delta.Length();
         if (length < .5f) return;
         Vector2 dir = delta / length;
-        Raylib.DrawLineEx(a, b, thickness + 3, new Color(2, 20, 10, 130));
+        thickness *= scale;
+        Raylib.DrawLineEx(a, b, thickness + 3 * scale, new Color(2, 20, 10, 210));
         if (dotted)
         {
-            for (float d = 0; d < length; d += 7)
-                Raylib.DrawCircleV(a + dir * d, 1.5f, color);
+            for (float d = 0; d < length; d += 7 * scale)
+                Raylib.DrawCircleV(a + dir * d, 1.5f * scale, color);
         }
         else Raylib.DrawLineEx(a, b, thickness, color);
         if (!drawArrow) return;
         Vector2 side = new(-dir.Y, dir.X);
-        Raylib.DrawLineEx(b, b - dir * 9 + side * 5, thickness, color);
-        Raylib.DrawLineEx(b, b - dir * 9 - side * 5, thickness, color);
+        float arrow = Math.Min(9 * scale, length * .65f);
+        Raylib.DrawLineEx(b, b - dir * arrow + side * arrow * .55f, thickness, color);
+        Raylib.DrawLineEx(b, b - dir * arrow - side * arrow * .55f, thickness, color);
     }
     private void DrawReceiverPriorityLabels(IReadOnlyList<Receiver> receivers)
     {
@@ -403,8 +404,9 @@ public sealed class DrawingController
             int keyWidth = textWidth + 8;
             Raylib.DrawRectangle(drawX + 2, drawY + 2, keyWidth, fontSize + 5, new Color(0, 0, 0, 120));
             Raylib.DrawRectangle(drawX, drawY, keyWidth, fontSize + 5, new Color(18, 24, 34, 245));
-            Raylib.DrawRectangleLines(drawX, drawY, keyWidth, fontSize + 5, Palette.Gold);
-            Raylib.DrawText(priorityLabel, drawX + 4, drawY + 2, fontSize, Palette.Gold);
+            Color color = PlayDiagramStyle.Receiver(receiver.Index);
+            Raylib.DrawRectangleLines(drawX, drawY, keyWidth, fontSize + 5, color);
+            Raylib.DrawText(priorityLabel, drawX + 4, drawY + 2, fontSize, color);
         }
     }
 

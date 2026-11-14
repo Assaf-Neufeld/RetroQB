@@ -33,6 +33,7 @@ public sealed record CompletedDriveSummary(string TeamName, string Outcome, int 
         {
             PlayEndReason.Kickoff => "KICKOFF", PlayEndReason.Punt => "PUNT", PlayEndReason.Interception => "INTERCEPTED",
             PlayEndReason.FieldGoalMissed => "FIELD GOAL MISSED", PlayEndReason.FieldGoalGood => "FIELD GOAL GOOD",
+            PlayEndReason.FieldGoalBlocked => "FIELD GOAL BLOCKED",
             PlayEndReason.Touchdown => "TOUCHDOWN", PlayEndReason.Safety => "SAFETY", _ => "DRIVE OVER"
         };
         return new(m.Team(last.Event.OffenseId).Definition.Name, outcome, plays.Length, plays.Sum(p => p.Gain),
@@ -43,6 +44,7 @@ public sealed record CompletedDriveSummary(string TeamName, string Outcome, int 
     internal static string DescribeKickReturn(PlayEndReason reason, KickReturnResult kick)
     {
         string kickType = reason == PlayEndReason.Kickoff ? "Kickoff" : "Punt";
+        if (kick.Blocked) return "Punt blocked";
         if (kick.Touchback) return $"{kickType} touchback";
         if (kick.Safety) return $"Safety on the {kickType.ToLowerInvariant()} return";
         if (kick.ReturnYards < 0) return $"{-kick.ReturnYards}-yard loss on the {kickType.ToLowerInvariant()} return";

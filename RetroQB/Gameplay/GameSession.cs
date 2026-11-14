@@ -26,14 +26,14 @@ public sealed class GameSession : IDisposable
     public FullMatchSession? FullMatch => TimedSeason?.Current ?? _fullMatch;
     public TimedSeason? TimedSeason { get; private set; }
     private readonly FullMatchRenderer _fullMatchRenderer = new();
-    public void StartTimedMatch(int seed, double quarterSeconds = 180, TimedMatch? match = null, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production)
+    public void StartTimedMatch(int seed, double quarterSeconds = TimedSeason.DefaultQuarterSeconds, TimedMatch? match = null, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production)
     {
         var user = TeamCatalog.Get("ballers"); var cpu = TeamCatalog.ForStage(SeasonStage.RegularSeason);
         TimedSeason = null;
         _fullMatch = new(_input, seed, match ?? new(user, cpu, user.Id, quarterSeconds: quarterSeconds), engine);
     }
 
-    public void StartTimedSeason(int seed, string playerName, PlayerRecordStore? store = null, double quarterSeconds = 180,
+    public void StartTimedSeason(int seed, string playerName, PlayerRecordStore? store = null, double quarterSeconds = TimedSeason.DefaultQuarterSeconds,
         TeamDefinition? team = null, Defense.DefensiveEngineMode engine = Defense.DefensiveEngineMode.Production)
         => TimedSeason = new(_input, seed, team ?? TeamCatalog.Get("ballers"), playerName,
             store ?? new PlayerRecordStore(MatchRuleset.TwoSidedTimed), quarterSeconds, arcadeRules: _timedDefault, engine: engine);
@@ -94,8 +94,7 @@ public sealed class GameSession : IDisposable
     private FieldGoalAttempt? _fieldGoal;
     private float _playOverTimer;
     private float _playOverDuration = 1.25f;
-    private bool _manualPlaySelection;
-    private bool _autoPlaySelectionDone;
+    private bool _offerPlaybook = true;
     private bool _usesZoneResponsibilities;
     private bool _isUnderneathManCoverage;
     private CoverageScheme _coverageScheme;
@@ -287,8 +286,7 @@ public sealed class GameSession : IDisposable
         _driveSummaryScrollOffsetFromLatest = 0;
         _playOverTimer = 0f;
         _playOverDuration = 1.25f;
-        _manualPlaySelection = false;
-        _autoPlaySelectionDone = false;
+        _offerPlaybook = true;
         _crowdMomentum = 0f;
         _crowdAnimationTime = 0f;
         _crowdReactionAge = -1f;
@@ -363,7 +361,7 @@ public sealed class GameSession : IDisposable
                 Pause: _input.IsEscapePressed(), Replay: _input.IsReplayPressed(), Restart: _input.IsRestartPressed(),
                 Statistics: _input.IsStatisticsPressed(), SummaryScroll: _input.IsDriveSummaryScrollOlderPressed() ? 1 : _input.IsDriveSummaryScrollNewerPressed() ? -1 : 0, Focused: focused,
                 DefensiveVariantStep: _input.GetDefensiveVariantStep(), DefensivePersonnel: _input.IsDefensivePersonnelPressed(), DefensiveFront: _input.IsDefensiveFrontPressed(),
-                Browser: _input.GetBrowserInput());
+                Browser: _input.GetBrowserInput(), BlockJump: _input.IsBlockJumpPressed());
             bool accept = focused && _input.IsEnterPressed()
                 && (TimedSeason?.Pregame == true || FullMatch.Timed.Finished || TimedSeason?.Complete == true);
             // Consume edges once; bounded physics steps prevent a slow frame from skipping contact.
@@ -583,6 +581,8 @@ public sealed class GameSession : IDisposable
     {
         _playManager.RecommendationRoster = _offensiveTeam;
         var browserInput = _input.GetBrowserInput();
+        if (_offerPlaybook && _input.OpenPlaybookAtPreSnap) browserInput = browserInput with { Toggle = true };
+        _offerPlaybook = false;
         if (browserInput.Toggle && !_playbookBrowser.IsOpen && _playManager.EnsureSituationCallSheet()) SetupEntities();
         if (_playbookBrowser.IsOpen || browserInput.Toggle)
         {
@@ -592,7 +592,7 @@ public sealed class GameSession : IDisposable
             {
                 _playManager.SelectCatalogPlay(id, _sessionRng, rerollWildcard: false);
                 if (_playManager.SelectedPlay.IsFlipped != _playbookBrowser.Preview!.IsFlipped) _playManager.FlipSelectedPlay();
-                _manualPlaySelection = true; SetupEntities();
+                SetupEntities();
             }
             return;
         }
@@ -613,28 +613,19 @@ public sealed class GameSession : IDisposable
         int? passSelection = _input.GetPassPlaySelection();
         if (passSelection.HasValue)
         {
-            playChanged = _playManager.SelectPassPlay(passSelection.Value, _sessionRng);
-            _manualPlaySelection = true;
+            playChanged = _playManager.SelectPassPlay(passSelection.Value, _sessionRng) || playChanged;
         }
 
         // Check for run play selection (Q-P)
         int? runSelection = _input.GetRunPlaySelection();
         if (runSelection.HasValue)
         {
-            playChanged = _playManager.SelectRunPlay(runSelection.Value, _sessionRng);
-            _manualPlaySelection = true;
-        }
-
-        if (!passSelection.HasValue && !runSelection.HasValue && !_manualPlaySelection && !_autoPlaySelectionDone)
-        {
-            playChanged = _playManager.AutoSelectPlayBySituation(_sessionRng) || playChanged;
-            _autoPlaySelectionDone = true;
+            playChanged = _playManager.SelectRunPlay(runSelection.Value, _sessionRng) || playChanged;
         }
 
         if (_input.IsFlipPlayPressed())
         {
             _playManager.FlipSelectedPlay();
-            _manualPlaySelection = true;
             playChanged = true;
         }
 
@@ -775,8 +766,7 @@ public sealed class GameSession : IDisposable
             _stateManager.SetState(GameState.PreSnap);
             SetupEntities();
             _lastPlayText = string.Empty;
-            _manualPlaySelection = false;
-            _autoPlaySelectionDone = false;
+            _offerPlaybook = true;
         }
     }
 
@@ -1584,8 +1574,7 @@ public sealed class GameSession : IDisposable
     private void StartFreshGame()
     {
         InitializeGame();
-        _manualPlaySelection = false;
-        _autoPlaySelectionDone = false;
+        _offerPlaybook = true;
     }
 
     internal void StartScenario(DriveStart start, string playId,
@@ -1607,7 +1596,7 @@ public sealed class GameSession : IDisposable
         ResetPlayState();
         ResetReplayState();
         SetupEntities();
-        _manualPlaySelection = _autoPlaySelectionDone = true;
+        _offerPlaybook = false;
         _stateManager.SetState(GameState.PreSnap);
     }
 

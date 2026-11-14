@@ -48,6 +48,7 @@ public sealed class TimedScoreboardRenderer
         }
         Color clockColor = criticalTime ? Palette.Red : lowTime ? Palette.Orange : Palette.Cyan;
         DrawGameClock(content, layout, clock, seconds, frame != null, clockColor);
+        Value("TIMEOUTS  YOU / CPU", $"{clock.UserTimeouts} / {clock.OpponentTimeouts}", Palette.White);
         string clockState = frame != null ? "" : clock.Suspension != ClockSuspension.None ? "PAUSED"
             : clock.IsOvertime ? "PAIRED POSSESSIONS" : criticalTime ? "HURRY! 10s OR LESS"
             : lowTime ? "LOW TIME" : "";

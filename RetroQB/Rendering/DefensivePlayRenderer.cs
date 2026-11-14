@@ -19,8 +19,14 @@ public sealed class DefensivePlayRenderer
             drive.Match.Opponent.Definition.Name, drive.Match.Opponent.Definition.PrimaryColor,
             drive.Match.User.Definition.Name, drive.Match.User.Definition.PrimaryColor,
             SeasonStage.RegularSeason, default, replay?.Down ?? drive.Match.Series.Down);
-        if (!drive.Live && drive.LastResult == null && replay == null) DrawAssignments(drive.SelectedDefense);
-        DrawCoverage(session.Replay.Clip?.MatchContext?.CompiledPlan ?? (replay == null ? drive.CompiledPlan : null),
+        if (!drive.Live && drive.LastResult == null && replay == null)
+        {
+            var rect = Constants.FieldRect;
+            Raylib.BeginScissorMode((int)rect.X, (int)rect.Y, (int)rect.Width, (int)rect.Height);
+            DefensivePlayDiagram.Draw(drive.CompiledPlan, drive.SelectedDefense, Constants.WorldToScreen);
+            Raylib.EndScissorMode();
+        }
+        else DrawCoverage(session.Replay.Clip?.MatchContext?.CompiledPlan ?? (replay == null ? drive.CompiledPlan : null),
             replay?.DefensiveDecision ?? (replay == null ? drive.Execution.DefenseRuntime?.Current : null));
         Vector2 controlled = drive.Linebacker.Position;
         if (replay == null)
@@ -75,7 +81,7 @@ public sealed class DefensivePlayRenderer
             : clock.StopReason == ClockStopReason.DelayOfGame ? "DELAY OF GAME" : "CHOOSE YOUR CALL");
         Text(status, right, 415);
         if (drive.LastResult != null) Text(drive.LastResult.Event.Reason.ToString(), right, 485);
-        Raylib.DrawText("Gold ring: your linebacker\nRed: rush   Blue: zone/match\nWhite: man assignment", right, 570, 16, Palette.White);
+        Raylib.DrawText("Gold ring: your defender\nRed: rush   Blue: zone/help\nPurple: receiver matchup", right, 570, 16, Palette.White);
         var decision = replay?.DefensiveDecision ?? (replay == null ? drive.Execution.DefenseRuntime?.Current : null);
         if (decision != null)
         {
@@ -83,18 +89,6 @@ public sealed class DefensivePlayRenderer
             Text(Gameplay.Defense.DefensivePlanPresentation.Describe(cue), right, 660);
             if (decision.Coverage is { } board) Text(CoverageCue(board, displayedCall.ControlledSlot), right, 715);
             if (decision.Observation.ConfirmedCarrier && decision.Run is { } run) Text(RunCue(run), right, 715);
-        }
-    }
-
-    internal static void DrawAssignments(ResolvedDefensivePlay play)
-    {
-        foreach (var job in play.Assignments)
-        {
-            var start = Constants.WorldToScreen(job.Position); var end = Constants.WorldToScreen(job.Target);
-            Color color = job.Rush ? Palette.Red : job.Zone != RetroQB.Entities.CoverageRole.None ? new Color(90, 190, 255, 180) : Palette.White;
-            Raylib.DrawLineEx(start, end, 1.5f, color);
-            if (job.Zone != RetroQB.Entities.CoverageRole.None) Raylib.DrawCircleLines((int)end.X, (int)end.Y, 12, color);
-            else Raylib.DrawCircleV(end, 3, color);
         }
     }
 
@@ -109,38 +103,19 @@ public sealed class DefensivePlayRenderer
 
     internal static void DrawCoverage(Gameplay.Defense.ResolvedDefensivePlan? plan, Gameplay.Defense.DefensiveDecisionFrame? frame)
     {
-        if (plan != null && frame?.Pressure?.Jobs.Any(j => j.Actor == plan.ControlledActor) == true && !frame.Observation.ConfirmedCarrier)
+        if (plan == null || frame == null) return;
+        bool rushing = frame.Pressure?.Jobs.Any(job => job.Actor == plan.ControlledActor) == true;
+        var job = plan.Assignments.Single(a => a.ActorId == plan.ControlledActor);
+        if (!rushing && !frame.Observation.ConfirmedCarrier && job.Pass is Gameplay.Defense.ZoneResponsibility zone)
         {
-            var rushIntent = frame.Decisions.Single(i => i.Actor == plan.ControlledActor);
-            var actor = frame.Observation.Visible.Defenders.Single(a => a.Id == plan.ControlledActor);
-            Raylib.DrawLineEx(Constants.WorldToScreen(actor.Position), Constants.WorldToScreen(rushIntent.Target), 2, Palette.Gold);
-            return;
+            DefensivePlayDiagram.DrawZone(zone.Area, zone.Home, zone.IsDeep ? DefensivePlayDiagram.Deep : DefensivePlayDiagram.Zone,
+                true, Constants.WorldToScreen);
         }
-        if (plan != null && frame?.Observation.ConfirmedCarrier == true)
-        {
-            var runIntent = frame.Decisions.Single(i => i.Actor == plan.ControlledActor);
-            var actor = frame.Observation.Visible.Defenders.Single(a => a.Id == plan.ControlledActor);
-            Raylib.DrawLineEx(Constants.WorldToScreen(actor.Position), Constants.WorldToScreen(runIntent.Target), 2, Palette.Gold);
-            return;
-        }
-        if (plan?.Match != null && frame != null)
-        {
-            var matchIntent = frame.Decisions.Single(i => i.Actor == plan.ControlledActor);
-            var actor = frame.Observation.Visible.Defenders.Single(a => a.Id == plan.ControlledActor);
-            Raylib.DrawLineEx(Constants.WorldToScreen(actor.Position), Constants.WorldToScreen(matchIntent.Target), 2, Palette.Gold);
-            return;
-        }
-        if (plan == null || plan.Call.Zone == Gameplay.Defense.SpotZoneFamily.None) return;
-        var controlled = plan.Assignments.Single(a => a.ActorId == plan.ControlledActor);
-        if (controlled.Pass is not Gameplay.Defense.ZoneResponsibility zone) return;
-        var a = Constants.WorldToScreen(new(zone.Area.Left, zone.Area.Shallow));
-        var b = Constants.WorldToScreen(new(zone.Area.Right, zone.Area.Deep));
-        Raylib.DrawRectangleLines((int)MathF.Min(a.X, b.X), (int)MathF.Min(a.Y, b.Y), (int)MathF.Abs(b.X - a.X), (int)MathF.Abs(b.Y - a.Y), new Color(90, 190, 255, 150));
-        var home = Constants.WorldToScreen(zone.Home); Raylib.DrawCircleLines((int)home.X, (int)home.Y, 8, new Color(90, 190, 255, 180));
-        if (frame == null) return;
         var intent = frame.Decisions.Single(i => i.Actor == plan.ControlledActor);
         var position = frame.Observation.Visible.Defenders.Single(d => d.Id == plan.ControlledActor).Position;
-        Raylib.DrawLineEx(Constants.WorldToScreen(position), Constants.WorldToScreen(intent.Target), 2, Palette.Gold);
+        Vector2 start = Constants.WorldToScreen(position), target = Constants.WorldToScreen(intent.Target);
+        if (Vector2.DistanceSquared(start, target) < 100) return;
+        Gameplay.Controllers.DrawingController.DrawRetroRouteSegment(start, target, true, Palette.Gold, 2.5f, false);
     }
 
     internal static string RunCue(Gameplay.Defense.RunBoard run) => run.Concessions.Any(c => c.Contains("ForceExposed"))

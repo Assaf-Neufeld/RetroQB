@@ -43,12 +43,56 @@ public sealed class OffensiveIntegrationTests
     }
 
     [Fact]
+    public void OpeningPagePutsSituationalPassesAndRunsTogetherAndCanCallAKick()
+    {
+        var user = TeamCatalog.Get("ballers");
+        var opponent = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var s = new FullMatchSession(new ScriptedInput(), 101, new(user, opponent, user.Id, start: new(70, 4, 6)));
+        s.Update(0, new(Browser: new(Toggle: true)));
+        Assert.Equal(0, s.Browser.Cursor);
+        Assert.Contains(s.Browser.SuggestedPlay.Id, s.Browser.Results.Take(4).Select(play => play.Id));
+        Assert.Equal(new[] { PlayType.Pass, PlayType.Pass, PlayType.Run, PlayType.Run },
+            s.Browser.Results.Take(4).Select(play => play.Family));
+        for (int row = 0; row < 3; row++) s.Update(0, new(Browser: new(Row: 1)));
+        Assert.Equal(0, s.Browser.SpecialCursor);
+        s.Update(0, new(Browser: new(Select: true), Ready: true));
+        Assert.Equal(MatchAction.FieldGoal, s.Action);
+        Assert.False(s.Browser.IsOpen);
+        Assert.False(s.Drive.Live);
+    }
+
+    [Theory]
+    [InlineData(1, 10, "def.cover4")]
+    [InlineData(3, 2, "def.edge")]
+    public void DefensiveBrowserSuggestionAndNavigationLeaveTheCallAndCadenceAloneUntilConfirmation(
+        int down, float distance, string suggestedId)
+    {
+        var user = TeamCatalog.Get("ballers"); var opponent = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var s = new FullMatchSession(new InputManager(_ => false), 101,
+            new(user, opponent, opponent.Id, start: new(50, down, distance)));
+        var active = s.Drive.CompiledPlan;
+        double cadence = s.SnapRemaining;
+        Assert.NotNull(s.DefensiveBrowserCursor);
+        Assert.Equal(suggestedId, s.SuggestedDefense.Id);
+        s.Update(10, new(Browser: new(Suggestion: true), Ready: true));
+        Assert.Equal(s.SuggestedDefense.Id, s.Drive.Calls[s.DefensiveBrowserCursor!.Value].Id);
+        Assert.Same(active, s.Drive.CompiledPlan);
+        Assert.Equal(cadence, s.SnapRemaining);
+        s.Update(0, new(Browser: new(Select: true), Ready: true));
+        Assert.Null(s.DefensiveBrowserCursor);
+        Assert.Equal(s.SuggestedDefense.Id, s.Drive.CompiledPlan!.RequestedCall.Id);
+        Assert.False(s.Drive.Live);
+        s.Update(0, new(Ready: true));
+        Assert.True(s.Drive.Live);
+    }
+
+    [Fact]
     public void BrowserOwnsConflictingKeysAndClockButFocusLossStillSuspendsTime()
     {
         var s = Session(); var active = s.Drive.Plays.SelectedPlay;
         s.Update(.5f, new(Browser: new(Toggle: true), Ready: true));
         s.Update(.5f, new(Browser: new(Category: true, Favorites: true), Call: 1, Run: 2,
-            Ready: true, Kick: true, Punt: true, Kneel: true, Timeout: true, Replay: true, Statistics: true));
+            Ready: true, Kick: true, Punt: true, Kneel: true, Replay: true, Statistics: true));
         Assert.Same(active, s.Drive.Plays.SelectedPlay); Assert.False(s.Drive.Live);
         Assert.Equal(19, s.Clock.PlaySeconds, 5); Assert.Equal(3, s.Clock.Timeouts(s.Match.User.Definition.Id));
         Assert.False(s.ShowStatistics); Assert.False(s.Replay.IsPlaying);
@@ -139,11 +183,11 @@ public sealed class OffensiveIntegrationTests
     [Fact]
     public void InputMappingFeedsBrowserEdgesSeparatelyFromExistingQuickKeys()
     {
-        var keys = new HashSet<KeyboardKey> { KeyboardKey.L, KeyboardKey.Down, KeyboardKey.RightBracket, KeyboardKey.Enter, KeyboardKey.C, KeyboardKey.G };
+        var keys = new HashSet<KeyboardKey> { KeyboardKey.L, KeyboardKey.Down, KeyboardKey.RightBracket, KeyboardKey.Enter, KeyboardKey.J, KeyboardKey.G };
         var input = new InputManager(keys.Contains); var browser = input.GetBrowserInput();
-        Assert.True(browser.Toggle); Assert.Equal(1, browser.Move); Assert.True(browser.Formation);
+        Assert.True(browser.Toggle); Assert.Equal(1, browser.Row); Assert.True(browser.Formation);
         Assert.True(browser.Select); Assert.True(browser.Category); Assert.True(browser.Star);
-        Assert.True(input.IsTimeoutPressed()); // Session arbitration owns the conflict.
+        Assert.False(input.IsTimeoutPressed());
     }
 
     [Fact]

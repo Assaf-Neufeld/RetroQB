@@ -17,6 +17,7 @@ public sealed class MatchClock
     private int _userTimeouts = 3, _opponentTimeouts = 3;
     private bool _runAfterResult, _timeoutUsed, _delayPending;
     public int RegulationPeriods { get; }
+    public double PeriodSeconds => _quarterLength;
     public int HalftimePeriod => RegulationPeriods / 2 + 1;
     public string PeriodLabel => IsOvertime ? "OT" : RegulationPeriods == 2 ? $"H{Quarter}" : $"Q{Quarter}";
     public int Quarter { get; private set; } = 1;
@@ -27,6 +28,7 @@ public sealed class MatchClock
     public ClockSuspension Suspension { get; private set; }
     public bool PendingPeriodEnd { get; private set; }
     public bool IsOvertime { get; private set; }
+    public string? TimeoutTeamId { get; private set; }
     public int ExpiryCount { get; private set; }
 
     public MatchClock(string userId, string opponentId, double quarterSeconds = 180, double playSeconds = 20, int regulationPeriods = 4)
@@ -80,6 +82,7 @@ public sealed class MatchClock
         Phase = ClockPhase.LivePlay;
         StopReason = ClockStopReason.Running;
         _timeoutUsed = false;
+        TimeoutTeamId = null;
         return true;
     }
 
@@ -97,7 +100,8 @@ public sealed class MatchClock
         if (Phase is not (ClockPhase.Result or ClockPhase.PeriodBreak) || PendingPeriodEnd || Suspension != ClockSuspension.None)
             return false;
         Phase = ClockPhase.PreSnap; PlaySeconds = _playLength;
-        StopReason = _runAfterResult ? ClockStopReason.Running : ClockStopReason.UntilSnap;
+        StopReason = TimeoutTeamId != null ? ClockStopReason.Timeout
+            : _runAfterResult ? ClockStopReason.Running : ClockStopReason.UntilSnap;
         return true;
     }
 
@@ -108,6 +112,7 @@ public sealed class MatchClock
             || Phase is not (ClockPhase.PreSnap or ClockPhase.Result)) return false;
         if (teamId == _userId) _userTimeouts--; else _opponentTimeouts--;
         _timeoutUsed = true; _runAfterResult = false; _delayPending = false;
+        TimeoutTeamId = teamId;
         StopReason = ClockStopReason.Timeout; PlaySeconds = _playLength;
         return true;
     }
@@ -124,6 +129,7 @@ public sealed class MatchClock
     {
         if (!_delayPending) throw new InvalidOperationException("No pending delay penalty.");
         _delayPending = false; _runAfterResult = false;
+        TimeoutTeamId = null;
         PlaySeconds = _playLength; StopReason = ClockStopReason.DelayOfGame;
     }
 
@@ -146,6 +152,7 @@ public sealed class MatchClock
     private void PrepareBreak()
     {
         PendingPeriodEnd = false; _runAfterResult = _timeoutUsed = _delayPending = false;
+        TimeoutTeamId = null;
         PlaySeconds = _playLength; Phase = ClockPhase.PeriodBreak; StopReason = ClockStopReason.UntilSnap;
     }
 
@@ -153,6 +160,7 @@ public sealed class MatchClock
     {
         Phase = ClockPhase.Finished; StopReason = ClockStopReason.Finished;
         PendingPeriodEnd = false; _runAfterResult = false;
+        TimeoutTeamId = null;
     }
 
     public void Reset()
@@ -161,6 +169,7 @@ public sealed class MatchClock
         Phase = ClockPhase.PreSnap; StopReason = ClockStopReason.UntilSnap;
         Suspension = ClockSuspension.None; IsOvertime = PendingPeriodEnd = false;
         _runAfterResult = _timeoutUsed = _delayPending = false;
+        TimeoutTeamId = null;
         _userTimeouts = _opponentTimeouts = 3; ExpiryCount = 0;
     }
 

@@ -27,7 +27,7 @@ internal static class PlaybookBrowserPreview
                 s.Update(0, new(Browser: new(Toggle: true)));
                 string id = state == "bootleg-flipped" ? "pass.ace.bootleg" : "pass.gun-doubles.rb-screen";
                 int index = s.Browser.Results.ToList().FindIndex(p => p.Id == id);
-                s.Update(0, new(Browser: new(Move: index - s.Browser.Cursor)));
+                if (state != "catalog") s.Update(0, new(Browser: new(Move: index - s.Browser.Cursor)));
                 if (state == "bootleg-flipped") s.Update(0, new(Browser: new(Flip: true)));
                 if (state == "favorites") s.Update(0, new(Browser: new(Favorites: true)));
                 if (state == "filters") s.Update(0, new(Browser: new(Category: true, Family: true)));
@@ -35,9 +35,16 @@ internal static class PlaybookBrowserPreview
                 if (state == "selected") s.Update(0, new(Browser: new(Select: true)));
                 Capture(() => new FullMatchRenderer().Draw(s), $"{state}-{width}x{height}.png");
 
-                // Also exercise the retained legacy renderer and input path.
                 if (state == "catalog")
                 {
+                    var defense = new FullMatchSession(new ScriptedInput(), options.Seed,
+                        new(user, opponent, opponent.Id, start: new(50, 3, 2)));
+                    defense.Update(0, new(Browser: new(Toggle: true)));
+                    defense.Update(0, new(Browser: new(Suggestion: true)));
+                    Capture(() => new FullMatchRenderer().Draw(defense), $"defensive-playbook-{width}x{height}.png");
+                    defense.Update(0, new(Browser: new(Select: true)));
+                    Capture(() => new FullMatchRenderer().Draw(defense), $"defensive-field-{width}x{height}.png");
+
                     var input = new ScriptedInput();
                     using var legacy = new GameSession(input, new(options.Seed), new PlayerRecordStore(Path.Combine(output, "records.json")));
                     legacy.StartScenario(new(50), "pass.gun-doubles.rb-screen", user.Offense, opponent.Defense);

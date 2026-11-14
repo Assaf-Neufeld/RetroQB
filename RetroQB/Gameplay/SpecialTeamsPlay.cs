@@ -9,7 +9,7 @@ public sealed class SpecialTeamsPlayer(Vector2 position, string role)
     public Vector2 Velocity;
     public string Role { get; } = role;
 }
-public sealed record KickReturnResult(float ReceivingYard, bool Touchback, bool Touchdown, int ReturnYards, bool Safety = false);
+public sealed record KickReturnResult(float ReceivingYard, bool Touchback, bool Touchdown, int ReturnYards, bool Safety = false, bool Blocked = false);
 
 /// <summary>Playable punt/kickoff flight, coverage, blocking and return in kicking-team coordinates.</summary>
 public sealed class SpecialTeamsPlay
@@ -22,6 +22,11 @@ public sealed class SpecialTeamsPlay
     public List<SpecialTeamsPlayer> Blockers { get; } = new();
     public SpecialTeamsPlayer Returner { get; }
     public SpecialTeamsPlayer Kicker { get; }
+    public KickDefenseCall? DefenseCall { get; private set; }
+    public KickBlockRush? BlockRush { get; private set; }
+    public float ReturnLaneX => GetReturnLaneX(DefenseCall);
+    internal float GetReturnLaneX(KickDefenseCall? call)
+        => Math.Clamp(_landing.X + (call == KickDefenseCall.ReturnLeft ? -12 : 12), 4, Constants.FieldWidth - 4);
     public int ControlledCoverageIndex => 3;
     public Vector2 BallPosition { get; private set; }
     public float BallHeight { get; private set; }
@@ -35,6 +40,11 @@ public sealed class SpecialTeamsPlay
     private float _catchY;
     private readonly SpecialTeamsPlayer[] _blockingPlayers;
     private readonly SpecialTeamsPlayer[] _coveragePlayers;
+    private readonly Dictionary<SpecialTeamsPlayer, SpecialTeamsPlayer> _returnAssignments = new();
+    private readonly Dictionary<SpecialTeamsPlayer, float> _contactStarted = new();
+    private float _nextAssignment;
+    private int ReturnSide => DefenseCall == KickDefenseCall.ReturnLeft ? -1 : 1;
+    private bool HasReturnScheme => DefenseCall is KickDefenseCall.ReturnLeft or KickDefenseCall.ReturnRight;
     public SpecialTeamsPlay(bool kickoff, float ownYard, Random random)
     {
         IsKickoff = kickoff; LineOfScrimmage = ownYard + 10;
@@ -75,26 +85,49 @@ public sealed class SpecialTeamsPlay
     {
         if (Phase != SpecialTeamsPhase.Setup) return;
         Phase = SpecialTeamsPhase.Snap; _phaseSeconds = 0;
+        if (DefenseCall == KickDefenseCall.PuntBlock)
+            BlockRush = new(Blockers[0].Position, _launch, .95f);
     }
-    public void Update(float dt, Vector2 movement, bool sprint, bool userReceiving)
+
+    public void SelectDefense(KickDefenseCall call)
+    {
+        if (Phase != SpecialTeamsPhase.Setup || call is KickDefenseCall.FieldGoalBlock or KickDefenseCall.SafeRush
+            || IsKickoff && call == KickDefenseCall.PuntBlock) return;
+        DefenseCall = call;
+    }
+
+    public void Update(float dt, Vector2 movement, bool sprint, bool userReceiving, bool jump = false)
     {
         if (!float.IsFinite(dt) || dt < 0) throw new ArgumentOutOfRangeException(nameof(dt));
         // Small steps prevent players tunneling through a block during a slow frame.
         while (dt > 0 && Phase is not (SpecialTeamsPhase.Setup or SpecialTeamsPhase.Result))
         {
             float step = Math.Min(dt, 1f / 120);
-            UpdateStep(step, movement, sprint, userReceiving);
+            UpdateStep(step, movement, sprint, userReceiving, jump);
+            jump = false;
             dt -= step;
         }
     }
-    private void UpdateStep(float dt, Vector2 movement, bool sprint, bool userReceiving)
+    private void UpdateStep(float dt, Vector2 movement, bool sprint, bool userReceiving, bool jump)
     {
         if (Phase is SpecialTeamsPhase.Setup or SpecialTeamsPhase.Result) return;
         Seconds += dt; _phaseSeconds += dt;
         if (movement.LengthSquared() > 1) movement = Vector2.Normalize(movement);
         if (Phase == SpecialTeamsPhase.Snap)
         {
-            float duration = IsKickoff ? .65f : .55f;
+            float duration = IsKickoff ? .65f : BlockRush != null ? .95f : .55f;
+            if (BlockRush is { } rush)
+            {
+                bool blocked = rush.Update(dt, jump && userReceiving);
+                Blockers[0].Position = rush.Position;
+                if (blocked)
+                {
+                    BallPosition = _launch;
+                    Result = new(Math.Clamp(110 - _launch.Y, 1, 99), false, false, 0, Blocked: true);
+                    Phase = SpecialTeamsPhase.Result;
+                    return;
+                }
+            }
             if (IsKickoff) Kicker.Position = Vector2.Lerp(_launch - new Vector2(0, 3), _launch, Math.Min(1, _phaseSeconds / duration));
             else BallPosition = Vector2.Lerp(new(Constants.FieldWidth / 2, LineOfScrimmage), _launch, Math.Min(1, _phaseSeconds / duration));
             if (_phaseSeconds >= duration) { Phase = SpecialTeamsPhase.Flight; _phaseSeconds = 0; BallPosition = _launch; }
@@ -111,6 +144,8 @@ public sealed class SpecialTeamsPlay
                 if (_landing.Y >= 110) { Finish(20, true); return; }
                 Returner.Position = _landing; _catchY = _landing.Y;
                 Phase = SpecialTeamsPhase.Return; _phaseSeconds = 0;
+                _contactStarted.Clear();
+                _nextAssignment = 0;
             }
             return;
         }
@@ -131,17 +166,25 @@ public sealed class SpecialTeamsPlay
         if (Returner.Position.X <= 0 || Returner.Position.X >= Constants.FieldWidth)
         { Finish(Math.Clamp(110 - Returner.Position.Y, 1, 99)); return; }
         MoveCoverage(dt, userReceiving, movement, sprint);
-        if (_coveragePlayers.Any(p => Vector2.DistanceSquared(p.Position, Returner.Position) < 2.25f))
+        if (_coveragePlayers.Any(p => !IsSealed(p) && Vector2.DistanceSquared(p.Position, Returner.Position) < 2.25f))
             Finish(Math.Clamp(110 - Returner.Position.Y, 1, 99));
     }
     private void MoveCoverage(float dt, bool userReceiving, Vector2 movement, bool sprint)
     {
         float turbo = CoverageSprint.Update(!userReceiving && sprint, movement.LengthSquared() > .001f, dt);
-        foreach (var blocker in Blockers)
+        if (HasReturnScheme && Seconds >= _nextAssignment) AssignReturnBlocks();
+        for (int i = 0; i < Blockers.Count; i++)
         {
-            var threat = _coveragePlayers.MinBy(p => Vector2.DistanceSquared(p.Position, blocker.Position))!;
-            blocker.Velocity = Toward(blocker.Position, threat.Position) * 5.4f;
+            var blocker = Blockers[i];
+            var threat = HasReturnScheme ? _returnAssignments.GetValueOrDefault(blocker)
+                : _coveragePlayers.MinBy(p => Vector2.DistanceSquared(p.Position, blocker.Position));
+            // Approach from the lane side, then drive the pursuer away from it.
+            Vector2 target = threat == null ? new(ReturnLaneX - ReturnSide * 5, Returner.Position.Y - 7)
+                : HasReturnScheme ? ReturnBlockLandmark(threat, ReturnSide) : threat.Position;
+            blocker.Velocity = Toward(blocker.Position, target) * (HasReturnScheme ? 6.6f : 5.4f);
             blocker.Position += blocker.Velocity * dt;
+            if (HasReturnScheme && threat != null && HasLeverage(blocker, threat))
+                _contactStarted.TryAdd(threat, Seconds);
         }
         // Once the ball is kicked, the kicker/punter joins the same coverage and contact rules.
         for (int i = 0; i < _coveragePlayers.Length; i++)
@@ -154,6 +197,7 @@ public sealed class SpecialTeamsPlay
             if (Blockers.Any(b => Vector2.DistanceSquared(b.Position, player.Position) < 5)) speed *= .62f;
             var direction = controlledByUser ? movement : Toward(player.Position, GetCoverageTarget(i, speed));
             player.Velocity = direction * speed;
+            if (IsSealed(player)) player.Velocity = new(-ReturnSide * 2.8f, player.Velocity.Y * .12f);
             player.Position += player.Velocity * dt;
             player.Position = new(Math.Clamp(player.Position.X, 0, Constants.FieldWidth), Math.Clamp(player.Position.Y, 1, 119));
         }
@@ -175,6 +219,56 @@ public sealed class SpecialTeamsPlay
             if (closing < 0) { a.Velocity += normal * closing / 2; b.Velocity -= normal * closing / 2; }
         }
     }
+
+    private void AssignReturnBlocks()
+    {
+        _nextAssignment = Seconds + .2f;
+        // Keep existing contact while other blockers pick up distinct threats to the return lane.
+        foreach (var pair in _returnAssignments.ToArray())
+            if (!HasLeverage(pair.Key, pair.Value) || !IsSealed(pair.Value)) _returnAssignments.Remove(pair.Key);
+        var available = Blockers.Where(blocker => !_returnAssignments.ContainsKey(blocker)).ToList();
+        float lane = Phase == SpecialTeamsPhase.Return
+            ? Math.Clamp(ReturnLaneX, Returner.Position.X - 8, Returner.Position.X + 8) : ReturnLaneX;
+        foreach (var (blocker, threat) in PlanReturnBlocks(lane, ReturnSide, available,
+            _coveragePlayers.Where(player => !_returnAssignments.ContainsValue(player)).ToArray()))
+            _returnAssignments.Add(blocker, threat);
+    }
+
+    internal IEnumerable<(SpecialTeamsPlayer Blocker, Vector2 Landmark)> PreviewReturnBlocks(KickDefenseCall call)
+    {
+        int side = call == KickDefenseCall.ReturnLeft ? -1 : 1;
+        return PlanReturnBlocks(GetReturnLaneX(call), side, Blockers.ToList(), _coveragePlayers)
+            .Select(pair => (pair.Blocker, ReturnBlockLandmark(pair.Threat, side)));
+    }
+
+    private static Vector2 ReturnBlockLandmark(SpecialTeamsPlayer threat, int side)
+        => threat.Position + new Vector2(side * 1.2f, .65f);
+
+    private IEnumerable<(SpecialTeamsPlayer Blocker, SpecialTeamsPlayer Threat)> PlanReturnBlocks(
+        float lane, int side, List<SpecialTeamsPlayer> available, IEnumerable<SpecialTeamsPlayer> threats)
+    {
+        foreach (var threat in threats
+            .OrderBy(player => Math.Abs(player.Position.X - lane) + Math.Abs(player.Position.Y - Returner.Position.Y) * .65f))
+        {
+            if (available.Count == 0) yield break;
+            var leverage = ReturnBlockLandmark(threat, side);
+            var blocker = available.MinBy(player => Vector2.DistanceSquared(player.Position, leverage))!;
+            available.Remove(blocker);
+            yield return (blocker, threat);
+        }
+    }
+
+    private bool HasLeverage(SpecialTeamsPlayer blocker, SpecialTeamsPlayer threat)
+        => Vector2.DistanceSquared(blocker.Position, threat.Position) <= 5.3f
+            && (blocker.Position.X - threat.Position.X) * ReturnSide >= -.3f;
+
+    private bool IsSealed(SpecialTeamsPlayer threat)
+        => _contactStarted.TryGetValue(threat, out float start) && Seconds - start < 1.35f
+            && _returnAssignments.Any(pair => ReferenceEquals(pair.Value, threat) && HasLeverage(pair.Key, threat));
+
+    internal IEnumerable<SpecialTeamsPlayer> ActiveReturnBlocks => _coveragePlayers.Where(IsSealed);
+    internal IEnumerable<KeyValuePair<SpecialTeamsPlayer, SpecialTeamsPlayer>> EngagedReturnBlockPairs
+        => _returnAssignments.Where(pair => IsSealed(pair.Value));
 
     private Vector2 GetCoverageTarget(int index, float speed)
     {
