@@ -165,7 +165,7 @@ internal static class ReleaseVerification
                 {
                     var d = s.Drive;
                     var delta = d.Execution.Control.HumanOnDefense ? (d.Actors.Ball.Holder?.Position ?? d.Actors.Ball.Position) - d.Linebacker.Position : Vector2.UnitY;
-                    if (s.SpecialTeams is { } special) delta = s.UserReceivingKick ? -Vector2.UnitY : special.Returner.Position - special.Coverage[special.ControlledCoverageIndex].Position;
+                    if (s.SpecialTeams is { } special) delta = s.UserReceivingKick ? -Vector2.UnitY : special.Returner.Position - special.ControlledCoveragePlayer.Position;
                     input.Frame = new(Movement: delta.LengthSquared() > .01f ? Vector2.Normalize(delta) : Vector2.Zero, Sprint: true,
                         ThrowTarget: !s.HumanOnDefense && d.LiveSeconds > 1 ? d.Match.History.Count % 5 : null);
                     bool ready = !d.Live && (!defaultLength || !s.HumanOnDefense || d.LastResult != null || s.Clock.Phase == ClockPhase.PeriodBreak);

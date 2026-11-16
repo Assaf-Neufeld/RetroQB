@@ -10,7 +10,9 @@ public sealed record ControlContext(bool HumanOnDefense = false)
 {
     // Development harness only: keep CPU offense while exercising every defensive AI actor.
     internal bool AutomateDefense { get; init; }
+    internal DefenderSlot? SelectedDefender { get; init; }
     public Defender? ControlledDefender(IReadOnlyList<Defender> defenders) => !HumanOnDefense || AutomateDefense ? null
-        : defenders.FirstOrDefault(d => d.Slot == DefenderSlot.MLB)
+        : (SelectedDefender is { } selected ? defenders.FirstOrDefault(d => d.Slot == selected) : null)
+            ?? defenders.FirstOrDefault(d => d.Slot == DefenderSlot.MLB)
             ?? defenders.FirstOrDefault(d => d.Slot == DefenderSlot.OLB1);
 }

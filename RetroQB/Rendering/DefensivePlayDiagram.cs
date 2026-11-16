@@ -18,23 +18,25 @@ internal static class DefensivePlayDiagram
     internal const string Legend = "Cyan: short zone   Blue: deep zone   Green: match   Purple: man   Red: rush   Gold: you";
 
     internal static void Draw(ResolvedDefensivePlan? plan, ResolvedDefensivePlay? legacy,
-        Func<Vector2, Vector2> project, float scale = 1)
+        Func<Vector2, Vector2> project, float scale = 1, DefenderSlot? controlledSlot = null)
     {
         if (plan == null)
         {
             if (legacy == null) return;
+            var controlled = legacy.Assignments.Any(a => a.Slot == controlledSlot) ? controlledSlot : legacy.ControlledSlot;
             foreach (var assignment in legacy.Assignments)
             {
                 Color color = assignment.Rush ? Rush : assignment.Zone != CoverageRole.None ? Zone : Man;
-                DrawJob(assignment.Position, assignment.Target, color, assignment.Slot == legacy.ControlledSlot,
+                DrawJob(assignment.Position, assignment.Target, color, assignment.Slot == controlled,
                     assignment.Rush, !assignment.Rush && assignment.Zone == CoverageRole.None);
             }
             return;
         }
 
+        var controlledActor = plan.Assignments.Any(a => a.ActorId == controlledSlot) ? controlledSlot : plan.ControlledActor;
         foreach (var job in plan.Assignments)
         {
-            bool controlled = job.ActorId == plan.ControlledActor;
+            bool controlled = job.ActorId == controlledActor;
             switch (job.Pass)
             {
                 case ZoneResponsibility zone:
@@ -53,9 +55,9 @@ internal static class DefensivePlayDiagram
             }
         }
 
-        foreach (var job in plan.Assignments.OrderBy(job => job.ActorId == plan.ControlledActor))
+        foreach (var job in plan.Assignments.OrderBy(job => job.ActorId == controlledActor))
         {
-            bool controlled = job.ActorId == plan.ControlledActor;
+            bool controlled = job.ActorId == controlledActor;
             var receiver = job.Pass switch
             {
                 ManResponsibility man => man.Target,

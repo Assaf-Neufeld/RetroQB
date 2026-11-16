@@ -9,12 +9,12 @@ public static class ExpandedPlaybook
     private sealed record PassConcept(string Id, string Name, PlayCategory Category, string Read, bool Fake = false);
     private static readonly PassConcept[] Concepts =
     [
-        new("spacing", "Spacing", PlayCategory.Quick, "Read the inside stop; use the flat or outside hitch."),
+        new("spacing", "Spacing", PlayCategory.Quick, "Read the short stops and flat, with a backside dig."),
         new("drive", "Drive", PlayCategory.Crossers, "Read the dig over the shallow cross."),
         new("sail", "Sail", PlayCategory.Intermediate, "Read the corner over the flat outlet."),
-        new("scissors", "Scissors", PlayCategory.Vertical, "Use max protection to read the post/corner split."),
+        new("scissors", "Scissors", PlayCategory.Vertical, "Read the post/corner split with a backside hitch underneath."),
         new("pa-cross", "PA Cross", PlayCategory.PlayAction, "Fake the handoff, then read the deep cross and wheel.", true),
-        new("stick", "Stick", PlayCategory.Quick, "Read the inside stop against the flat defender."),
+        new("stick", "Stick", PlayCategory.Quick, "Read the inside stop against the flat defender, or find the backside dig."),
         new("mesh-wheel", "Mesh Wheel", PlayCategory.Crossers, "Cross underneath; watch the wheel up the sideline."),
         new("levels", "Levels", PlayCategory.Intermediate, "Read the two inside routes at different depths."),
         new("mills", "Mills", PlayCategory.Vertical, "Use max protection to read the post over the dig."),

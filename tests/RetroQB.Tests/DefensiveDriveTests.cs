@@ -6,11 +6,55 @@ using RetroQB.Development;
 using RetroQB.Entities;
 using RetroQB.Gameplay;
 using RetroQB.Gameplay.Controllers;
+using RetroQB.Gameplay.Defense;
 
 namespace RetroQB.Tests;
 
 public sealed class DefensiveDriveTests
 {
+    [Fact]
+    public void DefenderSwitchPersistsBeforeSnapAndResetsAfterRecordedLiveSwitch()
+    {
+        var input = new ScriptedInput { Frame = new(Movement: Vector2.UnitX) };
+        var user = TeamCatalog.Get("ballers");
+        var cpu = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var session = new FullMatchSession(input, 101, new TimedMatch(user, cpu, cpu.Id));
+        var drive = session.Drive;
+        Assert.True(drive.SelectFormation(DefensePackage.Nickel, DefensiveFront.Even));
+        for (int i = 0; drive.Linebacker.Slot != DefenderSlot.NB && i < drive.Actors.Defenders.Count; i++)
+            session.Update(0, new(SwitchDefender: true));
+        Assert.Equal(DefenderSlot.NB, drive.Linebacker.Slot);
+
+        Assert.True(drive.SelectFormation(DefensePackage.Base, DefensiveFront.Even));
+        Assert.Equal(DefenderSlot.MLB, drive.Linebacker.Slot);
+        Assert.True(drive.SelectFormation(DefensePackage.Nickel, DefensiveFront.Even));
+        Assert.Equal(DefenderSlot.NB, drive.Linebacker.Slot);
+        session.Update(0, new(Ready: true));
+        Assert.True(drive.Live);
+
+        var lineman = drive.Actors.Defenders.Single(d => d.Slot == DefenderSlot.DT1);
+        var start = new Vector2(12, 60);
+        lineman.Position = start;
+        drive.Actors.Ball.SetInAir(start + Vector2.UnitY * 2, Vector2.UnitY * 10, 20, 25, 0);
+        session.Update(0, new(Pause: true, SwitchDefender: true));
+        Assert.Equal(DefenderSlot.NB, drive.Linebacker.Slot);
+        session.Update(1f / 60, new(Pause: true, SwitchDefender: true));
+        Assert.Same(lineman, drive.Linebacker);
+        Assert.Equal(start.X + lineman.Speed * drive.Plays.DefenderSpeedMultiplier / 60, lineman.Position.X, 4);
+
+        drive.Actors.Ball.SetInAir(new(-5, 60), -Vector2.UnitX * 10, 20, 25, 0);
+        session.Update(1f / 60);
+        Assert.Equal(PlayEndReason.Incomplete, drive.LastResult!.Event.Reason);
+        Assert.Equal(DefenderSlot.DT1, drive.LastResult.Event.ControlledDefender);
+        Assert.Equal(DefenderSlot.NB, drive.LastReplay!.Frames[0].ControlledDefender?.Slot);
+        Assert.Equal(DefenderSlot.DT1, drive.LastReplay.Frames[^1].ControlledDefender?.Slot);
+        Assert.Equal(DefenderSlot.NB, drive.Linebacker.Slot);
+
+        session.Update(1.25f, new(SwitchDefender: true));
+        Assert.Null(drive.LastResult);
+        Assert.Equal(DefenderSlot.NB, drive.Linebacker.Slot);
+    }
+
     [Fact]
     public void CONTROL03_BlockContactSlowsManualDefenderBeforeIntegration()
     {

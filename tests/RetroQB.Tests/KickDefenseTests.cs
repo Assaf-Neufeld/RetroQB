@@ -63,7 +63,7 @@ public sealed class KickDefenseTests
         session.Update(0, new(Browser: new(Jump: 1, Select: true)));
         session.Update(0, new(Ready: true));
         session.Update(.75f);
-        session.Update(.25f, new(BlockJump: true));
+        session.Update(.25f, new(BlockJump: true, SwitchDefender: true));
         var result = session.Drive.LastResult!;
         Assert.True(result.Event.KickReturn!.Blocked);
         Assert.Equal(session.Match.User.Definition.Id, result.NextPossession!.TeamId);
@@ -77,8 +77,12 @@ public sealed class KickDefenseTests
     {
         var session = AgainstCpu(goalLine ? new(99, 1, 1) : new(50));
         session.Update(0, new(Browser: new(Toggle: true)));
-        session.Update(0, new(Browser: new(Jump: 1)));
-        if (!goalLine) session.Update(0, new(Browser: new(Move: -1)));
+        if (goalLine) Assert.Equal(session.Drive.Calls.Count + 1, session.DefensiveBrowserOrder.First());
+        else
+        {
+            session.Update(0, new(Browser: new(Jump: 1)));
+            session.Update(0, new(Browser: new(Move: -1)));
+        }
         session.Update(0, new(Browser: new(Select: true)));
         Assert.Null(session.DefensiveBrowserCursor);
         Assert.Equal(package, session.Drive.CompiledPlan!.Package);

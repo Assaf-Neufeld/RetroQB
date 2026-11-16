@@ -12,6 +12,66 @@ namespace RetroQB.Tests;
 
 public sealed class OffensivePassingTests
 {
+    [Theory]
+    [InlineData("pass.bunch-quick")]
+    [InlineData("pass.slant-flat")]
+    [InlineData("pass.gun-doubles.spacing")]
+    [InlineData("pass.i-pro.stick")]
+    public void QuickPassesKeepOneIntermediateOptionAndNoDeepRoutes(string id)
+    {
+        var play = Manager(id).SelectedPlay;
+        var depths = play.Assignments.Values.Where(a => a.Role == AssignmentRole.Route)
+            .Select(a => Depth(a.RouteDefinition!)).ToArray();
+        Assert.Equal(5, depths.Length);
+        Assert.Single(depths, d => d is >= 9 and <= 14);
+        Assert.Equal(4, depths.Count(d => d <= 6));
+    }
+
+    [Theory]
+    [InlineData("pass.combo")]
+    [InlineData("pass.split-backs.levels")]
+    [InlineData("pass.gun-trips.mesh-wheel")]
+    public void RunningBackWheelStartsShortAndTurnsUpfield(string id)
+    {
+        var play = Manager(id).SelectedPlay;
+        var back = play.Assignments[ReceiverSlot.RB1];
+        Assert.Equal(RouteType.Wheel, back.Route);
+        var route = back.RouteDefinition!;
+        Assert.InRange(route.Steps[0].Offset.Y - route.OriginDepth, 0, 3);
+        Assert.True(Depth(route) >= 20);
+        Assert.Equal(route.Steps[^2].Offset.X, route.Steps[^1].Offset.X);
+        Assert.Contains(play.Assignments, a => a.Key != ReceiverSlot.RB1
+            && a.Value.Role == AssignmentRole.Route && Depth(a.Value.RouteDefinition!) <= 6);
+    }
+
+    [Fact]
+    public void FourVertsHasAnOutletWhileHailMarySendsAllFiveDeep()
+    {
+        var catalog = PlaybookBuilder.BuildCatalog();
+        var verts = catalog["pass.four-verts"];
+        Assert.Equal(5, verts.Reads.Count);
+        Assert.Equal(4, verts.Assignments.Values.Count(a => a.Route == RouteType.Go));
+        Assert.InRange(Depth(verts.Assignments[ReceiverSlot.TE1].RouteDefinition!), 2, 6);
+        Assert.Contains(verts.Reads, r => r.Slot == ReceiverSlot.TE1 && r.Checkdown);
+        var hailMary = catalog["pass.hail-mary"];
+        Assert.Equal(5, hailMary.Reads.Count);
+        Assert.All(hailMary.Assignments.Values, a =>
+        {
+            Assert.Equal(RouteType.Go, a.Route);
+            Assert.Equal(40, Depth(a.RouteDefinition!));
+        });
+    }
+
+    [Fact]
+    public void ComboSpreadsItsFiveTargetsAcrossThreeLevels()
+    {
+        var play = Manager("pass.combo").SelectedPlay;
+        var depths = play.Assignments.Values.Select(a => Depth(a.RouteDefinition!)).Order();
+        Assert.Equal(new[] { 6f, 9f, 13f, 22f, 24f }, depths);
+    }
+
+    private static float Depth(RouteDefinition route) => route.Steps.Max(step => step.Offset.Y) - route.OriginDepth;
+
     [Fact]
     public void NamedPassesHaveCompleteIdentityBoundReadsAndAuthoredGeometry()
     {

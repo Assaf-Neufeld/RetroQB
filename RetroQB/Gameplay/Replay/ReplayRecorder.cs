@@ -43,7 +43,7 @@ public sealed class ReplayRecorder
         IReadOnlyList<Defender> defenders,
         float lineOfScrimmage,
         float firstDownLine,
-        float dt, int down = 1, Defense.DefensiveDecisionFrame? defensiveDecision = null)
+        float dt, int down = 1, Defense.DefensiveDecisionFrame? defensiveDecision = null, Defender? controlledDefender = null)
     {
         if (!_isRecording)
         {
@@ -62,6 +62,8 @@ public sealed class ReplayRecorder
         {
             ElapsedSeconds = _elapsedSeconds,
             DefensiveDecision = defensiveDecision,
+            ControlledDefender = controlledDefender == null ? null :
+                (controlledDefender.Slot, GetEntityReplayId(controlledDefender, receivers, blockers, defenders) - 300),
             LineOfScrimmage = lineOfScrimmage,
             FirstDownLine = firstDownLine,
             Down = down,
@@ -182,6 +184,7 @@ public sealed class ReplayRecorder
             {
                 ElapsedSeconds = last.ElapsedSeconds + elapsed,
                 DefensiveDecision = last.DefensiveDecision,
+                ControlledDefender = last.ControlledDefender,
                 LineOfScrimmage = last.LineOfScrimmage,
                 FirstDownLine = last.FirstDownLine,
                 Down = last.Down,
@@ -461,6 +464,7 @@ public sealed class ReplayRecorder
             {
                 ElapsedSeconds = elapsed,
                 DefensiveDecision = frame.DefensiveDecision,
+                ControlledDefender = frame.ControlledDefender,
                 LineOfScrimmage = frame.LineOfScrimmage,
                 FirstDownLine = frame.FirstDownLine,
                 Down = frame.Down,

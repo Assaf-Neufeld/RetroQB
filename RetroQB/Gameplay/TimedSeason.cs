@@ -19,7 +19,7 @@ public sealed class TimedSeason
     public string PlayerName { get; private set; }
     public SeasonStage Stage { get; private set; }
     public FullMatchSession Current { get; private set; }
-    public SeasonSummary Summary { get; } = new();
+    public SeasonSummary Summary { get; }
     public IReadOnlyList<CompletedTimedGame> Completed => _completed.AsReadOnly();
     public bool Pregame { get; private set; } = true;
     public bool Complete { get; private set; }
@@ -38,6 +38,7 @@ public sealed class TimedSeason
     {
         if (store.Ruleset != MatchRuleset.TwoSidedTimed) throw new ArgumentException("Timed seasons need a timed leaderboard.");
         _engine = engine; _input = input; _seed = seed; Team = team; PlayerName = PlayerRecordStore.NormalizeName(playerName);
+        Summary = new(team.Offense.TeamScore);
         _store = store; _arcadeRules = arcadeRules; _quarterSeconds = quarterSeconds; Current = CreateMatch();
     }
 
@@ -74,7 +75,8 @@ public sealed class TimedSeason
         bool won = Current.Timed.WinnerId == Team.Id;
         _completed.Add(new(new(Stage, match.User.Score, match.Opponent.Score, won), match.User.Stats,
             match.User.DefenseStats, match.Opponent.Stats, match.Opponent.DefenseStats));
-        Summary.RecordGame(Stage, match.User.Score, match.Opponent.Score, StatsAggregation.Sum(_completed.Select(g => g.Offense)));
+        Summary.RecordGame(Stage, match.User.Score, match.Opponent.Score, StatsAggregation.Sum(_completed.Select(g => g.Offense)),
+            _completed[^1].Defense);
         if (!won || Stage == SeasonStage.SuperBowl) { Complete = true; Save(); }
         else { Stage = Stage.GetNextStage()!.Value; Current = CreateMatch(); Pregame = true; }
     }
@@ -84,7 +86,7 @@ public sealed class TimedSeason
         var stats = StatsAggregation.Sum(_completed.Select(g => g.Offense).Append(Current.Match.User.Stats));
         var preview = Summary.CopyForPreview(stats);
         RecordCurrentPlays(preview);
-        preview.RecordGame(Stage, Current.Match.User.Score, Current.Match.Opponent.Score, stats);
+        preview.RecordGame(Stage, Current.Match.User.Score, Current.Match.Opponent.Score, stats, Current.Match.User.DefenseStats);
         return preview;
     }
 

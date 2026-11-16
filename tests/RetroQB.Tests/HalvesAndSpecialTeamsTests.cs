@@ -319,7 +319,7 @@ public sealed class HalvesAndSpecialTeamsTests
             play.Start();
             for (int tick = 0; play.Result == null && tick < hz * 30; tick++)
             {
-                var movement = receiving ? -Vector2.UnitY : play.Returner.Position - play.Coverage[play.ControlledCoverageIndex].Position;
+                var movement = receiving ? -Vector2.UnitY : play.Returner.Position - play.ControlledCoveragePlayer.Position;
                 play.Update(1f / hz, movement, true, receiving);
                 Assert.True(float.IsFinite(play.BallPosition.X) && float.IsFinite(play.BallPosition.Y));
             }

@@ -6,16 +6,18 @@ namespace RetroQB.Stats;
 public sealed record DefenderStatsSnapshot(DefenderSlot Slot, int Tackles, int Sacks, int Interceptions, int PassesDefended);
 public sealed record DefenseStatsSnapshot(int Tackles, int ControlledTackles, int Sacks, int Interceptions,
     int PassesDefended, int Safeties, int YardsAllowed, int PointsAllowed, int ThirdDownStops, int FourthDownStops,
-    IReadOnlyList<DefenderStatsSnapshot> Players, int ControlledSacks = 0, int ControlledInterceptions = 0, int ControlledPassesDefended = 0);
+    IReadOnlyList<DefenderStatsSnapshot> Players, int ControlledSacks = 0, int ControlledInterceptions = 0,
+    int ControlledPassesDefended = 0, int ScrimmagePlays = 0, int TouchdownsAllowed = 0);
 
 public sealed class DefensiveStatistics
 {
     private readonly Dictionary<DefenderSlot, DefenderStatsSnapshot> _players = new();
     private int _tackles, _controlled, _sacks, _interceptions, _defended, _safeties, _yards, _points, _third, _fourth;
     private int _controlledSacks, _controlledInterceptions, _controlledDefended;
+    private int _scrimmagePlays, _touchdownsAllowed;
     public DefenseStatsSnapshot Snapshot() => new(_tackles, _controlled, _sacks, _interceptions, _defended,
         _safeties, _yards, _points, _third, _fourth, Array.AsReadOnly(_players.Values.OrderBy(p => p.Slot).ToArray()),
-        _controlledSacks, _controlledInterceptions, _controlledDefended);
+        _controlledSacks, _controlledInterceptions, _controlledDefended, _scrimmagePlays, _touchdownsAllowed);
 
     internal void Record(PlayStart play, PlayResolution result)
     {
@@ -30,6 +32,12 @@ public sealed class DefensiveStatistics
         if (result.Points == 2 && result.ScoringTeamId != e.OffenseId) _safeties++;
         _yards += (int)MathF.Round(result.Gain);
         if (result.ScoringTeamId == e.OffenseId) _points += result.Points;
+        if (e.Reason is not (PlayEndReason.Punt or PlayEndReason.Kickoff or PlayEndReason.FieldGoalGood
+            or PlayEndReason.FieldGoalMissed or PlayEndReason.FieldGoalBlocked))
+        {
+            _scrimmagePlays++;
+            if (result.ScoringTeamId == e.OffenseId && result.Points == 7) _touchdownsAllowed++;
+        }
         bool stopped = result.ScoringTeamId != e.OffenseId
             && (result.TurnoverOnDowns || i > 0 || result.NextSeries?.Down > play.Series.Down);
         if (stopped && play.Series.Down == 3) _third++;
@@ -46,5 +54,6 @@ public sealed class DefensiveStatistics
     {
         _players.Clear(); _tackles = _controlled = _sacks = _interceptions = _defended = _safeties = _yards = _points = _third = _fourth = 0;
         _controlledSacks = _controlledInterceptions = _controlledDefended = 0;
+        _scrimmagePlays = _touchdownsAllowed = 0;
     }
 }

@@ -50,6 +50,72 @@ public sealed class TimedSeasonTests : IDisposable
     }
 
     [Fact]
+    public void DefensiveGradeCountsScrimmageOutcomesAndMatchesTheSavedSeason()
+    {
+        var season = NewSeason();
+        season.Accept();
+        var s = season.Current;
+        var cpu = s.Match.Opponent.Definition.Id;
+        s.Match.StartPossession(cpu, new(65, 4, 1));
+        var kick = s.Timed.Advance(0, "special.fieldgoal")!;
+        s.Timed.Resolve(new(kick.Id, cpu, PlayEndReason.FieldGoalGood, 58));
+        Assert.True(s.Timed.Continue());
+        s.Match.StartPossession(cpu, new(92, 1, 8));
+        s.Clock.StartPeriod(4);
+        s.Timed.Continue();
+        var play = s.Timed.Advance(0, "fixture.run")!;
+        s.Timed.Advance(2);
+        s.Timed.Resolve(new(play.Id, cpu, PlayEndReason.Touchdown, 100));
+        Assert.True(s.Timed.Finished);
+        var stats = s.Match.User.DefenseStats;
+        Assert.Equal(1, stats.ScrimmagePlays);
+        Assert.Equal(1, stats.TouchdownsAllowed);
+        Assert.Equal(8, stats.YardsAllowed);
+        Assert.Equal(10, stats.PointsAllowed);
+        var preview = season.PreviewResult();
+        Assert.InRange(preview.DefenseWeight, .15001f, .39999f);
+        Assert.Contains("1 TD and 8 yd allowed", preview.BuildDefenseGradeDetails());
+
+        season.Accept();
+        Assert.True(season.Saved);
+        var saved = Assert.Single(new PlayerRecordStore(SavePath, MatchRuleset.TwoSidedTimed).GetLeaderboard());
+        Assert.Equal(preview.ComputeDominanceScore(), season.Summary.ComputeDominanceScore());
+        Assert.Equal(preview.ComputeDominanceScore(), saved.DominanceScore);
+        Assert.Contains("1 TD and 8 yd allowed", saved.ScoreDetails);
+    }
+
+    [Fact]
+    public void TouchdownsAndYardsOutweighDisruptionAndWeakerTeamsHaveLessAtStake()
+    {
+        var match = NewSeason().Current.Match;
+        var good = match.User.DefenseStats with { ScrimmagePlays = 20, YardsAllowed = 40 };
+        var bad = good with { TouchdownsAllowed = 3, YardsAllowed = 180, Sacks = 4 };
+        int worst = TeamCatalog.Selectable.Min(team => team.Offense.TeamScore);
+        int best = TeamCatalog.Selectable.Max(team => team.Offense.TeamScore);
+        var weakGood = Record(worst, good);
+        var weakBad = Record(worst, bad);
+        var strongGood = Record(best, good);
+        var strongBad = Record(best, bad);
+        Assert.Equal(.15f, weakGood.DefenseWeight, 4);
+        Assert.Equal(.40f, strongGood.DefenseWeight, 4);
+        Assert.True(weakGood.ComputeDefenseGrade() > weakBad.ComputeDefenseGrade());
+        Assert.True(Record(worst, good with { Sacks = 1 }).ComputeDefenseGrade() > weakGood.ComputeDefenseGrade());
+        Assert.True(Record(worst, good with { TouchdownsAllowed = 1 }).ComputeDefenseGrade() < weakGood.ComputeDefenseGrade());
+        Assert.True(Record(worst, good with { YardsAllowed = 100 }).ComputeDefenseGrade() < weakGood.ComputeDefenseGrade());
+        float weakGap = weakGood.ComputeDominanceScore() - weakBad.ComputeDominanceScore();
+        float strongGap = strongGood.ComputeDominanceScore() - strongBad.ComputeDominanceScore();
+        Assert.InRange(weakGap, .01f, strongGap);
+        Assert.Equal(weakGap / .15f, strongGap / .40f, 3);
+
+        SeasonSummary Record(int rating, DefenseStatsSnapshot defense)
+        {
+            var summary = new SeasonSummary(rating);
+            summary.RecordGame(SeasonStage.RegularSeason, 0, 7, match.User.Stats, defense);
+            return summary;
+        }
+    }
+
+    [Fact]
     public void STATS01_CpuOffenseAndUserDefenseShareOneEventWithoutPollutingUserOffense()
     {
         var u = TeamCatalog.Get("ballers"); var o = TeamCatalog.ForStage(SeasonStage.RegularSeason);

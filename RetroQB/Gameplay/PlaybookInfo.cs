@@ -17,15 +17,17 @@ public sealed record PlaybookInfo(string Formation, string Concept, PlayCategory
             wildcard ? PlayCategory.Surprise : family == PlayType.Pass ? name switch
             {
                 "Mesh" => PlayCategory.Crossers, "Bunch Quick" or "Slant Flat" => PlayCategory.Quick,
-                "Four Verts" or "Deep Ins" => PlayCategory.Vertical, "PA Deep" => PlayCategory.PlayAction,
+                "Four Verts" or "Deep Ins" or "Hail Mary" => PlayCategory.Vertical, "PA Deep" => PlayCategory.PlayAction,
                 _ => PlayCategory.Intermediate
             } : RunCategory(run),
             wildcard ? "A generated combination; select again to reroll." : family == PlayType.Pass ? name switch
             {
                 "Mesh" => "Read the shallow crossers under the clear-out.",
                 "Bunch Quick" => "Use the bunch release to find a quick inside throw.",
-                "Four Verts" => "Read the safeties and attack an open vertical lane.",
+                "Four Verts" => "Read the four vertical lanes and check down to the tight end.",
                 "Deep Ins" => "Look for the deep inside break behind the linebackers.",
+                "Hail Mary" => "Send all five receivers deep for a desperation throw.",
+                "Combo" => "Read the dig and shallow cross; watch the RB turn upfield on the wheel.",
                 "Flood" => "Work the sideline from the deep out to the flat.",
                 "Smash" => "Read the corner above the outside hitch.",
                 "Slant Flat" => "Read the flat defender and throw to the open level.",

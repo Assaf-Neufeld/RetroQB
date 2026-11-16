@@ -7,7 +7,7 @@ namespace RetroQB.Gameplay;
 public sealed record MatchInput(int? Call = null, int? Run = null, bool Ready = false, bool Kick = false,
     bool Punt = false, bool Kneel = false, bool Flip = false, bool Timeout = false, bool Pause = false,
     bool Replay = false, bool Restart = false, bool Focused = true, bool Statistics = false, int SummaryScroll = 0, int DefensiveVariantStep = 0, bool DefensivePersonnel = false, bool DefensiveFront = false,
-    BrowserInput? Browser = null, bool BlockJump = false);
+    BrowserInput? Browser = null, bool BlockJump = false, bool SwitchDefender = false);
 
 /// <summary>Both possessions share the same actors, contact detection, clock and exactly-once resolver.</summary>
 public sealed class FullMatchSession
@@ -49,7 +49,11 @@ public sealed class FullMatchSession
         get
         {
             string suggestion = SuggestedDefense.Id;
-            return Enumerable.Range(0, Drive.Calls.Count).OrderBy(i => Drive.Calls[i].Id != suggestion);
+            int? situation = SuggestedSituation;
+            int regular = Drive.Calls.Count;
+            return Enumerable.Range(0, regular + (SituationalDefenseAvailable ? 2 : 0))
+                .OrderBy(i => i == situation ? 0 : i < regular && Drive.Calls[i].Id == suggestion ? 1
+                    : i < regular && !Drive.SupportsDefense(Drive.Calls[i].Id) ? 3 : 2);
         }
     }
     public TimedMatch Timed => Drive.Timed;
@@ -223,6 +227,7 @@ public sealed class FullMatchSession
         if (Drive.Live && SpecialTeams is { } special)
         {
             if (!special.IsKickoff || special.Phase == SpecialTeamsPhase.Return) Timed.Advance(dt);
+            if (!UserReceivingKick && input.SwitchDefender) special.SwitchCoveragePlayer();
             var movement = Constants.OrientDirection(_input.GetMovementDirection(),
                 Drive.Execution.ScreenRelativeDefensiveInput && UserReceivingKick);
             special.Update(dt, movement, _input.IsSprintHeld(), UserReceivingKick, input.BlockJump);
@@ -233,7 +238,12 @@ public sealed class FullMatchSession
         }
         if (Drive.Live)
         {
-            if (Action == MatchAction.Scrimmage) { Drive.Update(dt); return; }
+            if (Action == MatchAction.Scrimmage)
+            {
+                if (input.SwitchDefender) Drive.SwitchDefender();
+                Drive.Update(dt);
+                return;
+            }
             Timed.Advance(dt); _actionSeconds += dt;
             if (Action == MatchAction.FieldGoal && HumanOnDefense && Kick!.BlockRush != null)
             {
@@ -297,6 +307,7 @@ public sealed class FullMatchSession
                 if (input.DefensiveVariantStep != 0) Drive.CyclePressure(input.DefensiveVariantStep);
                 if (input.DefensivePersonnel) Drive.CyclePersonnel();
                 if (input.DefensiveFront) Drive.CycleFront();
+                if (input.SwitchDefender) Drive.SwitchDefender();
             }
             if (input.Ready) SnapRemaining = 0;
         }
@@ -354,7 +365,7 @@ public sealed class FullMatchSession
 
     private void OpenDefensiveBrowser()
     {
-        DefensiveBrowserCursor = UserDefendingKick ? 0 : SuggestedSituation ?? DefensiveBrowserOrder.First();
+        DefensiveBrowserCursor = UserDefendingKick ? 0 : DefensiveBrowserOrder.First();
     }
 
     private void BrowseDefense(BrowserInput input)
@@ -370,13 +381,10 @@ public sealed class FullMatchSession
             return;
         }
         var order = UserDefendingKick ? Enumerable.Range(0, KickDefenseCalls.Count).ToList() : DefensiveBrowserOrder.ToList();
-        if (!UserDefendingKick && SituationalDefenseAvailable)
-            order.AddRange([Drive.Calls.Count, Drive.Calls.Count + 1]);
         int last = order.Count - 1;
         int cursor = Math.Clamp(input.Jump < 0 ? 0 : input.Jump > 0 ? last
             : order.IndexOf(DefensiveBrowserCursor.Value) + input.Move + input.Row * PlaybookBrowser.Columns, 0, last);
-        DefensiveBrowserCursor = input.Suggestion && !UserDefendingKick ? SuggestedSituation ?? order[0]
-            : order[input.Suggestion ? 0 : cursor];
+        DefensiveBrowserCursor = order[input.Suggestion ? 0 : cursor];
         if (!input.Select) return;
         int selection = DefensiveBrowserCursor.Value;
         if (UserDefendingKick)

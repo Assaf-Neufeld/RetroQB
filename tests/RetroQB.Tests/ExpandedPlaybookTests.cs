@@ -1,5 +1,7 @@
 using System.Numerics;
+using RetroQB.AI;
 using RetroQB.Core;
+using RetroQB.Data;
 using RetroQB.Entities;
 using RetroQB.Gameplay;
 using RetroQB.Gameplay.Controllers;
@@ -63,10 +65,10 @@ public sealed class ExpandedPlaybookTests
     public void ProductionCatalogPreservesExistingCallsAndAddsDesignedPressureAnswers()
     {
         var catalog = PlaybookBuilder.BuildCatalog();
-        Assert.Equal(108, catalog.Plays.Count);
-        Assert.Equal(58, catalog.Plays.Count(p => p.Family == PlayType.Pass));
+        Assert.Equal(109, catalog.Plays.Count);
+        Assert.Equal(59, catalog.Plays.Count(p => p.Family == PlayType.Pass));
         Assert.Equal(50, catalog.Plays.Count(p => p.Family == PlayType.Run));
-        Assert.Equal(108, catalog.Plays.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(109, catalog.Plays.Select(p => p.Id).Distinct().Count());
         foreach (string personnel in new[] { "11", "12", "21", "20" })
         // The offensive catalog contains pass/run formations; kicks use their own setup.
         foreach (var family in new[] { PlayType.Pass, PlayType.Run })
@@ -102,7 +104,11 @@ public sealed class ExpandedPlaybookTests
                 seen.UnionWith(sheet.PassIds.Concat(sheet.RunIds));
             }
         }
-        Assert.Equal(108, seen.Count);
+        Assert.Equal(catalog.Plays.Count - 1, seen.Count);
+        Assert.DoesNotContain(PlaybookBuilder.HailMaryId, seen);
+        var lastChance = new OffensiveCallContext(new(1, 10, 80, 90), ScoreMargin: -7, SecondsRemaining: 5, LateGame: true);
+        Assert.Contains(PlaybookBuilder.HailMaryId,
+            SituationalCallSheet.Build(catalog, lastChance, OffensiveTeamAttributes.Default, 12).PassIds);
         Assert.NotEqual(SituationalCallSheet.Build(catalog, situations[0], 1).PassIds,
             SituationalCallSheet.Build(catalog, situations[3], 1).PassIds);
         var shortSheet = SituationalCallSheet.Build(catalog, situations[1], 1);

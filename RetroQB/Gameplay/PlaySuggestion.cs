@@ -30,6 +30,7 @@ public readonly record struct PlaySituation(
     public bool IsLongYardage => Distance >= LongYardageThreshold ||
                                   (Down >= ThirdDown && Distance >= ThirdDownLongThreshold);
     public bool IsMustConvert => Down >= ThirdDown;
+    internal bool IsNormalFirstDown => Down == 1 && Distance is > ShortYardageThreshold and <= 10;
 }
 
 /// <summary>
@@ -182,6 +183,11 @@ public static class PlaySuggestion
             return type == PlayType.Pass ? 2.4f : 0.9f;
         }
 
+        if (situation.IsNormalFirstDown)
+        {
+            return type == PlayType.Run ? 2.1f : 1.2f;
+        }
+
         if (situation.IsLongYardage)
         {
             return type == PlayType.Pass ? 3.25f : 0.45f;
@@ -214,6 +220,7 @@ public static class PlaySuggestion
 
     private static float GetPassPlayWeight(ResolvedPlay play, PlaySituation situation)
     {
+        if (play.Id == PlaybookBuilder.HailMaryId) return 0f;
         RouteProfile profile = AnalyzeRoutes(play);
         if (IsVerticalShot(profile) && situation.HasFieldPosition && situation.IsTightRedZone)
         {
@@ -256,6 +263,11 @@ public static class PlaySuggestion
                 + (profile.QuickRoutes * 0.22f)
                 + (profile.IntermediateRoutes * 0.08f)
                 - (profile.DeepRoutes * 0.12f);
+        }
+
+        if (situation.IsNormalFirstDown)
+        {
+            return 1f + profile.QuickRoutes * .12f + profile.IntermediateRoutes * .20f - profile.DeepRoutes * .12f;
         }
 
         if (situation.IsLongYardage)
@@ -364,7 +376,7 @@ public static class PlaySuggestion
             };
         }
 
-        if (situation.IsLongYardage && !situation.IsRedZone)
+        if (situation.IsLongYardage && !situation.IsNormalFirstDown && !situation.IsRedZone)
         {
             return formation switch
             {
@@ -384,14 +396,15 @@ public static class PlaySuggestion
 
     private static float GetRunDistanceFit(RunConcept concept, PlaySituation situation)
     {
+        bool longYardage = situation.IsLongYardage && !situation.IsNormalFirstDown;
         return concept switch
         {
-            RunConcept.Dive => situation.Distance <= VeryShortYardageThreshold ? 1.65f : situation.IsLongYardage ? 0.5f : 0.95f,
-            RunConcept.Power => situation.Distance <= VeryShortYardageThreshold ? 1.5f : situation.IsLongYardage ? 0.6f : 1.15f,
-            RunConcept.Counter => situation.Distance <= VeryShortYardageThreshold ? 0.95f : situation.IsLongYardage ? 0.85f : 1.1f,
-            RunConcept.Sweep => situation.Distance <= VeryShortYardageThreshold ? 0.85f : situation.IsLongYardage ? 0.7f : 1.08f,
-            RunConcept.Stretch => situation.Distance <= VeryShortYardageThreshold ? 0.9f : situation.IsLongYardage ? 0.75f : 1.05f,
-            RunConcept.Draw => situation.Distance <= VeryShortYardageThreshold ? 0.65f : situation.IsLongYardage ? 1.2f : 0.92f,
+            RunConcept.Dive => situation.Distance <= VeryShortYardageThreshold ? 1.65f : longYardage ? 0.5f : 0.95f,
+            RunConcept.Power => situation.Distance <= VeryShortYardageThreshold ? 1.5f : longYardage ? 0.6f : 1.15f,
+            RunConcept.Counter => situation.Distance <= VeryShortYardageThreshold ? 0.95f : longYardage ? 0.85f : 1.1f,
+            RunConcept.Sweep => situation.Distance <= VeryShortYardageThreshold ? 0.85f : longYardage ? 0.7f : 1.08f,
+            RunConcept.Stretch => situation.Distance <= VeryShortYardageThreshold ? 0.9f : longYardage ? 0.75f : 1.05f,
+            RunConcept.Draw => situation.Distance <= VeryShortYardageThreshold ? 0.65f : longYardage ? 1.2f : 0.92f,
             _ => 1f
         };
     }

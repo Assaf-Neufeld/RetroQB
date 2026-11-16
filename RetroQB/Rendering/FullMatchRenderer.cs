@@ -47,7 +47,7 @@ public sealed class FullMatchRenderer
             FootballRenderer.DrawGroundShadow(frame.Ball.Position, frame.Ball.State, ballHeight);
             FootballRenderer.Draw(frame.Ball.Position, frame.Ball.Velocity, frame.Ball.State,
                 ballHeight, frame.Ball.AirTime, holder?.Position, holder?.Velocity, holder?.Visual ?? default);
-            Vector2 controlled = recorded?.ControlledIndex is >= 0 and var index && index < frame.Defenders.Count
+            Vector2 controlled = (frame.ControlledDefender?.Index ?? recorded?.ControlledIndex) is >= 0 and var index && index < frame.Defenders.Count
                 ? frame.Defenders[index].Position : frame.Receivers.Where(r => r.Id == frame.Ball.HolderId)
                     .Select(r => r.Position).DefaultIfEmpty(frame.Quarterback.Position).First();
             GameplayHud.ControlRing(controlled, 13);
@@ -66,7 +66,7 @@ public sealed class FullMatchRenderer
             {
                 var rect = Constants.FieldRect;
                 Raylib.BeginScissorMode((int)rect.X, (int)rect.Y, (int)rect.Width, (int)rect.Height);
-                DefensivePlayDiagram.Draw(d.CompiledPlan, assignment, Constants.WorldToScreen);
+                DefensivePlayDiagram.Draw(d.CompiledPlan, assignment, Constants.WorldToScreen, controlledSlot: d.Linebacker.Slot);
                 Raylib.EndScissorMode();
             }
             if (!d.Live && d.LastResult == null && !defending)
@@ -83,7 +83,8 @@ public sealed class FullMatchRenderer
             if (!defending) DrawReceiverLabels(d);
         }
         if (defending && (frame != null || d.Live) && ShowsScrimmageCoverage(session)) DefensivePlayRenderer.DrawCoverage(recorded?.CompiledPlan ?? (frame == null ? d.CompiledPlan : null),
-            frame?.DefensiveDecision ?? (frame == null ? d.Execution.DefenseRuntime?.Current : null));
+            frame?.DefensiveDecision ?? (frame == null ? d.Execution.DefenseRuntime?.Current : null),
+            frame == null ? d.Linebacker.Slot : frame.ControlledDefender?.Slot ?? recorded?.ControlledDefender);
         var summary = frame == null ? CompletedDriveSummary.From(session) : null;
         MatchPlayPanelRenderer.Draw(session, defending, season?.Complete == true && frame == null, summary);
         _scoreboard.Draw(session);
@@ -250,10 +251,10 @@ public sealed class FullMatchRenderer
             text.Section("DEFENSE");
             text.Line($"Tackles: {defense.Tackles} | Controlled LB: {defense.ControlledTackles}");
             text.Line($"Sacks: {defense.Sacks} | INT: {defense.Interceptions} | PD: {defense.PassesDefended}");
-            text.Line($"Yards allowed: {defense.YardsAllowed}");
+            text.Line($"Allowed: {defense.TouchdownsAllowed} TD | {defense.YardsAllowed} yd");
             text.Line($"Points allowed: {defense.PointsAllowed}");
             text.Line($"3rd / 4th stops: {defense.ThirdDownStops} / {defense.FourthDownStops}");
-            text.Section("CONTROLLED LINEBACKER");
+            text.Section("CONTROLLED DEFENDER");
             text.Line($"{defense.ControlledSacks} SK | {defense.ControlledInterceptions} INT | {defense.ControlledPassesDefended} PD", Palette.Gold);
             foreach (var player in defense.Players.Where(p => p.Tackles + p.Sacks + p.Interceptions + p.PassesDefended > 0)
                 .OrderByDescending(p => p.Tackles + p.Sacks + p.Interceptions + p.PassesDefended).Take(5))
@@ -303,6 +304,7 @@ public sealed class FullMatchRenderer
         text.Line(season.Summary.IsChampion ? "SUPER BOWL CHAMPION" : "SEASON COMPLETE", accent, 28);
         DrawFinalScore(text, season.Current.Match);
         text.Line($"Dominance score: {season.Summary.ComputeDominanceScore():0.0}", Palette.Gold, 18);
+        if (season.Summary.BuildDefenseGradeDetails() is { } grade) text.Wrapped(grade, Palette.Muted);
         if (season.Saved)
         {
             text.Line($"Saved to the leaderboard as {season.PlayerName}.", Palette.Lime, 16);
@@ -310,7 +312,7 @@ public sealed class FullMatchRenderer
             text.Wrapped(season.Summary.BuildThreeStageScoreHistory(), Palette.Muted, 2);
             var games = season.Completed;
             text.Line($"Season defense: {games.Sum(g => g.Defense.Tackles)} tackles, {games.Sum(g => g.Defense.Sacks)} sacks, {games.Sum(g => g.Defense.Interceptions)} interceptions");
-            text.Line($"Controlled linebacker tackles: {games.Sum(g => g.Defense.ControlledTackles)}");
+            text.Line($"Controlled defender tackles: {games.Sum(g => g.Defense.ControlledTackles)}");
         }
         else
         {

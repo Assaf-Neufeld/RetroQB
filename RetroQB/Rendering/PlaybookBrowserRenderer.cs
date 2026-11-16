@@ -23,8 +23,10 @@ public static class PlaybookBrowserRenderer
             : timed ? "PLAY CLOCK RUNNING" : "";
         if (timeoutNotice != null) status = $"{timeoutNotice}  /  {status}";
         var panel = Header("OFFENSIVE PLAYBOOK", status, suggestion.Name, tip);
-        int first = browser.Cursor / PlaybookBrowser.PageSize * PlaybookBrowser.PageSize;
-        for (int i = first; i < Math.Min(first + PlaybookBrowser.PageSize, browser.Results.Count); i++)
+        int first = browser.FirstVisible;
+        int end = Math.Min(first + PlaybookBrowser.PageSize, browser.Results.Count);
+        if (browser.SpecialAvailable != null) DrawSpecialCalls(panel, browser);
+        for (int i = first; i < end; i++)
         {
             var play = browser.At(i);
             string notes = play.Definition.Info.Formation + (play.IsFlipped ? " / Flipped" : "");
@@ -44,14 +46,10 @@ public static class PlaybookBrowserRenderer
             Raylib.DrawCircleV(project(actors.Qb.Position), 3, Palette.White);
             Raylib.EndScissorMode();
         }
-        if (browser.SpecialAvailable != null) DrawSpecialCalls(panel, browser);
-
-        string filters = browser.Filters.Replace("\n", " / ");
         string browse = browser.Favorites.Status.Length > 0 ? browser.Favorites.Status
-            : browser.Results.Count == 0 ? "No matching plays. Backspace resets filters."
-            : $"Page {first / PlaybookBrowser.PageSize + 1}/{(browser.Results.Count + PlaybookBrowser.PageSize - 1) / PlaybookBrowser.PageSize}   /   {browser.Results.Count} plays   /   {filters}";
-        Footer(panel, browse, "Arrows: browse   PgUp/PgDn: page   S: coach's pick   Enter: call   Esc/L: close   X: flip",
-            "T: pass/run   ]: formation   J: category   D: concept   F/G: favorites/star   Backspace: reset");
+            : $"Plays {first + 1}-{end} of {browser.Results.Count}";
+        Footer(panel, browse, "Mouse wheel / arrows: scroll   PgUp/PgDn: jump   S: coach's pick   Enter: call   Esc/L: close",
+            browser.SpecialAvailable != null ? "Up from first row: kicks / kneel   X: flip   G: star" : "X: flip   G: star");
     }
 
     internal static void DrawDefense(FullMatchSession session)
@@ -80,6 +78,20 @@ public static class PlaybookBrowserRenderer
         int slot = 0;
         foreach (int i in session.DefensiveBrowserOrder)
         {
+            if (i >= drive.Calls.Count)
+            {
+                bool goalLine = i == drive.Calls.Count + 1;
+                var situationalPlan = drive.PreviewSituationalDefense(goalLine);
+                string name = goalLine ? "Goal Line Stand" : "Hail Mary Prevent";
+                var accent = goalLine ? DefensivePlayDiagram.Man : DefensivePlayDiagram.Deep;
+                var situationField = Card(panel, slot++, name, "", accent, cursor == i, suggestedSituation == i, false);
+                DrawCoverageStrip(situationField, goalLine ? "MAN" : "ZONE", accent, false, situationalPlan == null ? "Unavailable"
+                    : goalLine ? "Pack the inside gaps" : "Four deep, six DBs");
+                var situationProject = MiniField(situationField, drive.Plays.LineOfScrimmage, 32, 8);
+                DefensivePlayDiagram.Draw(situationalPlan, null, situationProject, .68f, drive.DesignatedDefender);
+                Raylib.EndScissorMode();
+                continue;
+            }
             var call = drive.Calls[i];
             var plan = drive.PreviewPlan(call.Id);
             var legacy = drive.PreviewLegacyDefense(call.Id);
@@ -100,27 +112,9 @@ public static class PlaybookBrowserRenderer
             var field = Card(panel, slot++, call.Name, "", color, i == cursor, suggestedSituation == null && call.Id == suggestion.Id, false);
             DrawCoverageStrip(field, coverage, color, blitz, caption);
             var project = MiniField(field, drive.Plays.LineOfScrimmage, 32, 8);
-            DefensivePlayDiagram.Draw(plan, legacy, project, .68f);
+            DefensivePlayDiagram.Draw(plan, legacy, project, .68f, drive.DesignatedDefender);
             Raylib.EndScissorMode();
         }
-        if (session.SituationalDefenseAvailable)
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                bool goalLine = i == 1;
-                var plan = drive.PreviewSituationalDefense(goalLine);
-                string name = goalLine ? "Goal Line Stand" : "Hail Mary Prevent";
-                var color = goalLine ? DefensivePlayDiagram.Man : DefensivePlayDiagram.Deep;
-                var field = Card(panel, slot++, name, "", color, cursor == drive.Calls.Count + i,
-                    suggestedSituation == drive.Calls.Count + i, false);
-                DrawCoverageStrip(field, goalLine ? "MAN" : "ZONE", color, false, plan == null ? "Unavailable"
-                    : goalLine ? "Pack the inside gaps" : "Four deep, six DBs");
-                var project = MiniField(field, drive.Plays.LineOfScrimmage, 32, 8);
-                DefensivePlayDiagram.Draw(plan, null, project, .68f);
-                Raylib.EndScissorMode();
-            }
-        }
-
         string details = cursor >= drive.Calls.Count
             ? cursor == drive.Calls.Count ? "Hail Mary Prevent: dime personnel and a wide front with four deep defenders."
                 : "Goal Line Stand: base personnel and a tight front to plug the inside gaps."
@@ -218,7 +212,7 @@ public static class PlaybookBrowserRenderer
         int width = (panel.Width - 48 - (PlaybookBrowser.Columns - 1) * gap) / PlaybookBrowser.Columns;
         int height = (panel.Height - (reserveSpecialRow ? 245 : 190)) / 3;
         int x = panel.X + 24 + index % PlaybookBrowser.Columns * (width + gap);
-        int y = panel.Y + 107 + index / PlaybookBrowser.Columns * (height + gap);
+        int y = panel.Y + (reserveSpecialRow ? 162 : 107) + index / PlaybookBrowser.Columns * (height + gap);
         var rect = new Rectangle(x, y, width, height);
         Raylib.DrawRectangleRec(rect, suggested ? CoachSurface : CardSurface);
         Raylib.DrawRectangleLinesEx(rect, selected ? 2 : 1, selected ? Palette.Gold : suggested ? CoachAccent : Palette.PanelLine);
@@ -232,7 +226,7 @@ public static class PlaybookBrowserRenderer
 
     private static void DrawSpecialCalls(OverlayFrame panel, PlaybookBrowser browser)
     {
-        int y = panel.Y + panel.Height - 119;
+        int y = panel.Y + 107;
         int width = (panel.Width - 64) / PlaybookBrowser.SpecialCalls.Count;
         for (int i = 0; i < PlaybookBrowser.SpecialCalls.Count; i++)
         {

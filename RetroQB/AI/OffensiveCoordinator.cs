@@ -17,6 +17,7 @@ public sealed class OffensiveCoordinator(Random random)
     public string Select(OffensiveCallContext context, CpuTendencies tendencies, OffensiveTeamAttributes roster,
         OffensiveStrategyMemory? memory = null)
     {
+        if (OffensiveCallScoring.IsHailMarySituation(context, roster)) return PlaybookBuilder.HailMaryId;
         var series = context.Situation;
         float chance = Math.Clamp(tendencies.PassPreference
             + (series.Distance > 7 && series.Down >= 3 ? .2f : 0)
@@ -26,7 +27,7 @@ public sealed class OffensiveCoordinator(Random random)
         var calls = random.NextDouble() < chance ? Passes : Runs;
         var weights = calls.Select(id => OffensiveCallScoring.Weight(Resolved[id], context, roster, memory)).ToArray();
         double pick = random.NextDouble() * weights.Sum();
-        for (int i = 0; i < calls.Count; i++) { pick -= weights[i]; if (pick <= 0) return calls[i]; }
-        return calls[^1];
+        for (int i = 0; i < calls.Count; i++) { pick -= weights[i]; if (pick < 0) return calls[i]; }
+        return calls[Array.FindLastIndex(weights, weight => weight > 0)];
     }
 }

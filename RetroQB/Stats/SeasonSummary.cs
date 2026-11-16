@@ -16,6 +16,10 @@ public readonly record struct GameResult(
 /// </summary>
 public sealed class SeasonSummary
 {
+    private static readonly int LowestTeamScore = TeamCatalog.Selectable.Min(team => team.Offense.TeamScore);
+    private static readonly int HighestTeamScore = TeamCatalog.Selectable.Max(team => team.Offense.TeamScore);
+    private readonly float _defenseWeight;
+    private (int Plays, int Touchdowns, int Yards, int Sacks, int Interceptions) _defense, _gameStartDefense;
     private readonly List<GameResult> _games = new();
     private readonly QbStatLine _cumulativeQb = new();
     private readonly RushStatLine _cumulativeRb = new();
@@ -30,11 +34,22 @@ public sealed class SeasonSummary
     private int _gameStartResultCount;
     private (int Plays, int Successful, int Explosive, int Runs, int SuccessfulRuns, int ExplosiveRuns) _gameStartCounts;
 
+    public SeasonSummary() { }
+
+    internal SeasonSummary(int teamScore)
+        : this(.15f + .25f * Math.Clamp((teamScore - LowestTeamScore) /
+            (float)Math.Max(1, HighestTeamScore - LowestTeamScore), 0f, 1f)) { }
+
+    private SeasonSummary(float defenseWeight) => _defenseWeight = defenseWeight;
+
+    internal float DefenseWeight => _defense.Plays > 0 ? _defenseWeight : 0;
+
     /// <summary>Saves season progress before the current matchup begins.</summary>
     public void SaveGameStart(GameStatsSnapshot stats)
     {
         _gameStartStats = stats;
         _gameStartResultCount = _games.Count;
+        _gameStartDefense = _defense;
         _gameStartCounts = (_offensivePlays, _successfulPlays, _explosivePlays,
             _runPlays, _successfulRuns, _explosiveRuns);
     }
@@ -44,6 +59,7 @@ public sealed class SeasonSummary
     {
         var stats = _gameStartStats ?? throw new InvalidOperationException("No game has started.");
         _games.RemoveRange(_gameStartResultCount, _games.Count - _gameStartResultCount);
+        _defense = _gameStartDefense;
         (_offensivePlays, _successfulPlays, _explosivePlays,
             _runPlays, _successfulRuns, _explosiveRuns) = _gameStartCounts;
         ApplySeasonSnapshot(stats);
@@ -54,8 +70,9 @@ public sealed class SeasonSummary
 
     internal SeasonSummary CopyForPreview(GameStatsSnapshot stats)
     {
-        var copy = new SeasonSummary
+        var copy = new SeasonSummary(_defenseWeight)
         {
+            _defense = _defense,
             _offensivePlays = _offensivePlays, _successfulPlays = _successfulPlays,
             _explosivePlays = _explosivePlays, _runPlays = _runPlays,
             _successfulRuns = _successfulRuns, _explosiveRuns = _explosiveRuns
@@ -95,10 +112,19 @@ public sealed class SeasonSummary
     /// <summary>
     /// Records a completed game and accumulates QB stats.
     /// </summary>
-    public void RecordGame(SeasonStage stage, int playerScore, int awayScore, GameStatsSnapshot stats)
+    public void RecordGame(SeasonStage stage, int playerScore, int awayScore, GameStatsSnapshot stats,
+        DefenseStatsSnapshot? defense = null)
     {
         _games.Add(new GameResult(stage, playerScore, awayScore, playerScore > awayScore));
         ApplySeasonSnapshot(stats);
+        if (defense is { ScrimmagePlays: > 0 })
+        {
+            _defense.Plays += defense.ScrimmagePlays;
+            _defense.Touchdowns += defense.TouchdownsAllowed;
+            _defense.Yards += defense.YardsAllowed;
+            _defense.Sacks += defense.Sacks;
+            _defense.Interceptions += defense.Interceptions;
+        }
     }
 
     /// <summary>
@@ -175,7 +201,7 @@ public sealed class SeasonSummary
     /// <summary>
     /// Computes a 0-100 dominance score.
     /// Stage progression (Playoff/Super Bowl/Champion) is the largest component,
-    /// then the remaining score is a weighted mix of core efficiency stats.
+    /// then the remaining score is a weighted mix of offensive efficiency and timed-season defense.
     /// </summary>
     public float ComputeDominanceScore()
     {
@@ -205,8 +231,7 @@ public sealed class SeasonSummary
         float explosiveRate = _offensivePlays > 0 ? _explosivePlays / (float)_offensivePlays : 0f;
         float explosiveScore = NormalizeRate(explosiveRate, 0.22f);
 
-        float weightedScore =
-            (stageScore * 0.50f) +
+        float offenseContribution =
             (qbRatingScore * 0.12f) +
             (completionScore * 0.10f) +
             (interceptionScore * 0.08f) +
@@ -214,8 +239,24 @@ public sealed class SeasonSummary
             (ypcScore * 0.06f) +
             (explosiveScore * 0.06f);
 
+        float weightedScore = stageScore * .50f + offenseContribution * (1f - 2f * DefenseWeight)
+            + ComputeDefenseGrade() * DefenseWeight;
         return Math.Clamp(weightedScore, 0f, 100f);
     }
+
+    internal float ComputeDefenseGrade()
+    {
+        if (DefenseWeight == 0) return 0;
+        float plays = _defense.Plays;
+        float touchdownScore = 1f - Math.Clamp(_defense.Touchdowns / plays / .18f, 0f, 1f);
+        float yardageScore = 1f - Math.Clamp((_defense.Yards / plays - 2f) / 8f, 0f, 1f);
+        float disruptionScore = Math.Clamp((_defense.Sacks + _defense.Interceptions) / plays / .20f, 0f, 1f);
+        return 55f * touchdownScore + 35f * yardageScore + 10f * disruptionScore;
+    }
+
+    internal string? BuildDefenseGradeDetails() => DefenseWeight > 0
+        ? $"Defense {ComputeDefenseGrade():0.0}/100 ({DefenseWeight:P0}) | {_defense.Touchdowns} TD and {_defense.Yards} yd allowed"
+        : null;
 
     /// <summary>
     /// Builds a compact 3-stage score history string.
@@ -272,7 +313,8 @@ public sealed class SeasonSummary
         string intText = attempts > 0f ? $"{qb.Interceptions}" : "--";
         string sackText = attempts > 0f ? $"{qb.Sacks}" : "--";
 
-        return $"STG {stageLabel} | QB {qbRatingText} | CMP {completionText} | INT {intText} | SK {sackText} | YPC {ypcText} | XPL {explosiveText}";
+        string offense = $"STG {stageLabel} | QB {qbRatingText} | CMP {completionText} | INT {intText} | SK {sackText} | YPC {ypcText} | XPL {explosiveText}";
+        return BuildDefenseGradeDetails() is { } defense ? $"{offense} | {defense}" : offense;
     }
 
     private float ComputeStageProgressionScore()
@@ -321,6 +363,7 @@ public sealed class SeasonSummary
         _gameStartStats = null;
         _gameStartResultCount = 0;
         _gameStartCounts = default;
+        _defense = _gameStartDefense = default;
         _games.Clear();
         _cumulativeQb.Reset();
         _cumulativeRb.Reset();

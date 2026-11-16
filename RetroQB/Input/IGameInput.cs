@@ -5,6 +5,7 @@ public interface IGameInput : IPlayerMovementInput
 {
     bool OpenPlaybookAtPreSnap => false;
     bool IsBlockJumpPressed() => false;
+    bool IsDefenderSwitchPressed() => false;
     RetroQB.Gameplay.BrowserInput GetBrowserInput() => new();
     bool IsFocused() => true;
     bool IsEscapePressed() => false;

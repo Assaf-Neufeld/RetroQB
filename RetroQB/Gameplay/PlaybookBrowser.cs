@@ -4,9 +4,8 @@ using RetroQB.Routes;
 namespace RetroQB.Gameplay;
 
 public sealed record BrowserInput(bool Toggle = false, int Move = 0, int Page = 0, int Jump = 0,
-    bool Family = false, bool Formation = false, bool Category = false, bool Concept = false,
-    bool Favorites = false, bool Star = false, bool Select = false, bool Close = false, bool Flip = false, bool Reset = false,
-    int Row = 0, bool Suggestion = false);
+    bool Star = false, bool Select = false, bool Close = false, bool Flip = false,
+    int Row = 0, bool Suggestion = false, int Scroll = 0);
 
 /// <summary>Browsing owns a separate preview. Only confirmation mutates the active call.</summary>
 public sealed class PlaybookBrowser
@@ -25,17 +24,13 @@ public sealed class PlaybookBrowser
     public OffensiveTeamAttributes Team { get; set; } = OffensiveTeamAttributes.Default;
     public PlaybookFavorites Favorites { get; }
     public bool IsOpen { get; private set; }
-    public PlayType? Family { get; private set; }
-    public string? Formation { get; private set; }
-    public PlayCategory? Category { get; private set; }
-    public string? Concept { get; private set; }
-    public bool FavoritesOnly { get; private set; }
     public IReadOnlyList<PlayDefinition> Results { get; private set; } = [];
     public int Cursor => _cursor;
+    internal int FirstVisible { get; private set; }
     public ResolvedPlay? Preview { get; private set; }
     public FormationResult? Actors { get; private set; }
     internal float LineOfScrimmage => _plays.LineOfScrimmage;
-    internal ResolvedPlay SuggestedPlay => _plays.SuggestedPlay;
+    internal ResolvedPlay SuggestedPlay => IsOpen && Results.Count > 0 ? _plays.Resolved(Results[0].Id) : _plays.SuggestedPlay;
     internal ResolvedPlay At(int index) => index == Cursor ? Preview! : _plays.Resolved(Results[index].Id);
 
     internal FormationResult DiagramActors(ResolvedPlay play)
@@ -52,8 +47,6 @@ public sealed class PlaybookBrowser
         _diagrams.Add(play, actors);
         return actors;
     }
-    public string Filters => $"{Family?.ToString() ?? "All calls"} | {Category?.ToString() ?? "All categories"}\n"
-        + $"{Formation ?? "All formations"}\n{Concept ?? "All concepts"}{(FavoritesOnly ? " | Favorites" : "")}";
     public PlaybookBrowser(PlayManager plays, PlaybookFavorites? favorites = null)
     {
         _plays = plays;
@@ -62,9 +55,10 @@ public sealed class PlaybookBrowser
     public void Open()
     {
         _diagrams.Clear();
+        FirstVisible = 0;
         SpecialCursor = null;
-        IsOpen = true; Refresh();
-        if (Results.Count == 0) { Family = null; Formation = null; Category = null; Concept = null; FavoritesOnly = false; Refresh(_plays.SelectedPlay.Id); }
+        IsOpen = true;
+        Refresh(_plays.SuggestedPlay.Id);
     }
     public void Close() => IsOpen = false;
     public string? Update(BrowserInput input) => Update(input, out _);
@@ -74,41 +68,21 @@ public sealed class PlaybookBrowser
         action = null;
         if (input.Toggle || input.Close) { if (IsOpen) Close(); else if (input.Toggle) Open(); return null; }
         if (!IsOpen) return null;
-        var previous = Preview;
-        string? keep = previous?.Id;
-        if (input.Reset) { Family = null; Formation = null; Category = null; Concept = null; FavoritesOnly = false; }
-        if (input.Family) Family = Family switch { null => PlayType.Pass, PlayType.Pass => PlayType.Run, _ => null };
-        if (input.Formation) Formation = Next(_plays.Catalog.Plays.Select(p => p.Info.Formation).Distinct().Order().ToArray(), Formation);
-        if (input.Category) Category = Next(Enum.GetValues<PlayCategory>(), Category);
-        if (input.Concept) Concept = Next(_plays.Catalog.Plays.Select(p => p.Info.Concept).Distinct().Order().ToArray(), Concept);
-        if (input.Favorites) FavoritesOnly = !FavoritesOnly;
-        if (input.Star && keep != null) Favorites.Toggle(keep);
-        if (input.Family || input.Formation || input.Category || input.Concept || input.Favorites || input.Star || input.Reset) Refresh(keep);
-        if (previous != null && Preview?.Id == previous.Id && !ReferenceEquals(Preview, previous))
-        { Preview = previous; BuildActors(); }
-        if (input.Suggestion)
-        {
-            string suggestion = SuggestedPlay.Id;
-            if (!Results.Any(play => play.Id == suggestion))
-            {
-                Family = null; Formation = null; Category = null; Concept = null; FavoritesOnly = false;
-            }
-            Refresh(suggestion);
-        }
+        string suggested = _plays.SuggestedPlay.Id;
+        if (Results[0].Id != suggested) Refresh(suggested, Preview);
         if (SpecialAvailable != null)
         {
-            int lastOnPage = Math.Min(Results.Count - 1, (_cursor / PageSize + 1) * PageSize - 1);
-            if (SpecialCursor == null && input.Row > 0 && _cursor + Columns > lastOnPage)
+            if (SpecialCursor == null && input.Row < 0 && _cursor < Columns)
             {
-                SpecialCursor = Math.Min(_cursor % Columns, SpecialCalls.Count - 1);
+                SpecialCursor = Math.Min(_cursor, SpecialCalls.Count - 1);
                 return null;
             }
             if (SpecialCursor is { } special)
             {
-                if (input.Row < 0 || input.Page != 0 || input.Jump != 0 || input.Suggestion)
+                if (input.Row > 0 || input.Scroll != 0 || input.Page != 0 || input.Jump != 0 || input.Suggestion)
                 {
                     SpecialCursor = null;
-                    if (input.Row < 0) return null;
+                    if (input.Row > 0) return null;
                 }
                 else
                 {
@@ -120,36 +94,39 @@ public sealed class PlaybookBrowser
             }
         }
         if (Results.Count == 0) return null;
-        int cursor = Math.Clamp(input.Jump != 0 ? input.Jump < 0 ? 0 : Results.Count - 1
-            : _cursor + input.Move + input.Row * Columns + input.Page * PageSize, 0, Results.Count - 1);
+        if (input.Star && Preview != null) Favorites.Toggle(Preview.Id);
+        int cursor = Math.Clamp(input.Suggestion ? 0
+            : input.Jump != 0 ? input.Jump < 0 ? 0 : Results.Count - 1
+            : _cursor + input.Move + (input.Row + input.Scroll) * Columns + input.Page * PageSize, 0, Results.Count - 1);
+        FirstVisible = Math.Clamp(FirstVisible + input.Scroll * Columns + input.Page * PageSize, 0,
+            Math.Max(0, ((Results.Count - 1) / Columns + 1) * Columns - PageSize));
         if (cursor != _cursor) { _cursor = cursor; BuildPreview(); }
+        KeepCursorVisible();
         if (input.Flip) { Preview = Preview!.Flip(); BuildActors(); }
         if (!input.Select) return null;
         Close(); return Preview!.Id;
     }
-    public void Refresh(string? keep = null)
+    private void Refresh(string suggested, ResolvedPlay? keep = null)
     {
-        SpecialCursor = null;
-        var matches = _plays.Catalog.Plays.Where(p => (!Family.HasValue || p.Family == Family)
-                && (Formation == null || p.Info.Formation == Formation) && (!Category.HasValue || p.Info.Category == Category)
-                && (Concept == null || p.Info.Concept == Concept) && (!FavoritesOnly || Favorites.Contains(p.Id)))
-            .OrderBy(p => p.Info.Formation, StringComparer.Ordinal)
+        var calls = _plays.Catalog.Plays.OrderBy(p => p.Info.Formation, StringComparer.Ordinal)
             .ThenBy(p => p.Info.Concept, StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray();
-        string suggested = SuggestedPlay.Id;
         var priority = new[] { suggested }.Concat(_plays.CallSheet.PassIds).Concat(_plays.CallSheet.RunIds)
             .Distinct().Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
         var pass = FamilyQueue(PlayType.Pass);
         var run = FamilyQueue(PlayType.Run);
-        var ordered = new List<PlayDefinition>(matches.Length);
+        var ordered = new List<PlayDefinition>(calls.Length);
         while (pass.Count > 0 || run.Count > 0)
         {
             TakePair(pass);
             TakePair(run);
         }
-        Results = ordered;
-        _cursor = Math.Max(0, Results.ToList().FindIndex(p => p.Id == keep)); BuildPreview();
+        Results = ordered.OrderBy(play => play.Id == suggested ? 0 : play.Id == PlaybookBuilder.HailMaryId ? 3
+            : priority.ContainsKey(play.Id) ? 1 : 2).ToArray();
+        _cursor = keep == null ? 0 : Math.Max(0, IndexOf(keep.Id));
+        KeepCursorVisible();
+        if (keep == null) BuildPreview();
 
-        Queue<PlayDefinition> FamilyQueue(PlayType family) => new(matches.Where(play => play.Family == family)
+        Queue<PlayDefinition> FamilyQueue(PlayType family) => new(calls.Where(play => play.Family == family)
             .OrderBy(play => priority.GetValueOrDefault(play.Id, int.MaxValue)));
 
         void TakePair(Queue<PlayDefinition> calls)
@@ -157,14 +134,21 @@ public sealed class PlaybookBrowser
             for (int i = 0; i < Columns / 2 && calls.TryDequeue(out var call); i++) ordered.Add(call);
         }
     }
+    private int IndexOf(string? id)
+    {
+        for (int i = 0; i < Results.Count; i++)
+            if (Results[i].Id == id) return i;
+        return -1;
+    }
+    private void KeepCursorVisible()
+    {
+        int row = _cursor / Columns * Columns;
+        FirstVisible = Math.Clamp(FirstVisible, Math.Max(0, row - PageSize + Columns), row);
+    }
     public void RebasePreview() { if (IsOpen) BuildActors(); }
     private void BuildPreview() { Preview = Results.Count == 0 ? null : _plays.Resolved(Results[_cursor].Id); BuildActors(); }
     private void BuildActors()
     {
         Actors = Preview == null ? null : DiagramActors(Preview);
     }
-    private static string? Next(string[] options, string? value)
-    { int index = Array.IndexOf(options, value); return index + 1 == options.Length ? null : options[index + 1]; }
-    private static T? Next<T>(T[] options, T? value) where T : struct
-    { int index = value.HasValue ? Array.IndexOf(options, value.Value) : -1; return index + 1 == options.Length ? null : options[index + 1]; }
 }

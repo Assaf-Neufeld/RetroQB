@@ -1,6 +1,6 @@
 # RetroQB
 
-Call both sides of the ball in a top-down arcade football season. Lead the offense, then control one linebacker while the CPU runs its own drives. Win the Regular Season, Playoff, and Super Bowl to become champion.
+Call both sides of the ball in a top-down arcade football season. Lead the offense, then control a defender while the CPU runs its own drives. Win the Regular Season, Playoff, and Super Bowl to become champion.
 
 ![Offensive playcalling](screenshots/gameplay.png)
 ![Defensive playcalling and linebacker assignment](screenshots/defense.png)
@@ -18,15 +18,15 @@ Choose one of twelve teams with Up/Down or 1–9/0, then press Enter. G opens th
 
 Teams have distinct offensive and defensive strengths, with permanent `*` roster stars and at least one defensive star per standard team. Selection shows both units' ratings and named stars; pregame scouting covers the opponent's offense and defense. See the [team balance guide](docs/team-balance.md) for identities, tradeoffs, and opponent tendencies.
 
-Your team always attacks up-screen and defends the bottom end zone. The field stays fixed across possession changes, with screen-relative linebacker controls.
+Your team always attacks up-screen and defends the bottom end zone. The field stays fixed across possession changes, with screen-relative defensive controls.
 
 The left **YOUR PLAY** panel holds calls, assignments, and controls. The right **GAME STATUS** panel holds scores, all clocks/countdowns, field position, and recent results. Both panels share the same styling; compact windows reserve more space for the field. See the [gameplay UI verification](docs/gameplay-ui-verification.md).
 
 Each game has four 90-second quarters and a 20-second play clock. Each team gets three timeouts for Q1–Q2 and three fresh timeouts at halftime for Q3–Q4. Press C between plays to stop the game clock until the next snap. After a quarter ends, press Space to continue and choose the next play. Possession changes put you on the other side of the ball. Touchdowns score seven, field goals three, and safeties two, only for the scoring team. Reaching 21 does not end the game. Tied regulation uses paired possessions from the opponent's 25; both teams get an attempt before a winner is decided.
 
-On offense, choose from ten situational pass calls and ten run calls drawn from the 108-call catalog. Route and blocking previews show the selected assignment, including run lanes, screen escorts, and moving QB paths. The CPU uses that catalog too. See the [playbook guide](docs/playbook-expansion.md).
+On offense, choose from ten situational pass calls and ten run calls drawn from the 109-call catalog. Route and blocking previews show the selected assignment, including run lanes, screen escorts, and moving QB paths. The CPU uses that catalog too. See the [playbook guide](docs/playbook-expansion.md).
 
-On defense, choose one of ten coverage/pressure calls, including Cover 3 Match and Quarters Match. The highlighted player is always your linebacker: MLB in base or dime personnel, or OLB1 in nickel. Move and sprint to cover, contain, or pursue; contact handles tackles and pass interactions. The CPU snaps after its cadence, or Space signals that you are ready.
+On defense, choose one of ten coverage/pressure calls, including Cover 3 Match and Quarters Match. You start at MLB in base or dime personnel, or OLB1 in nickel. Close the playbook and press Right Shift before the snap to cycle through the lineup and set your starting defender for the rest of the game. If that slot is absent from the current package, you start at the default linebacker until the slot returns. During a play, Right Shift switches to the closest other defender to the ball. Control returns to your pre-snap choice at the whistle. Move and sprint to cover, contain, or pursue. The CPU snaps after its cadence, or Space signals that you are ready.
 
 Normal timed games now use the compiled defense engine. Man coverage assigns receivers by formation geometry; zones coordinate ownership and handoffs; match coverage follows observed releases. CPU calling considers down, distance, visible formation, game situation, team strengths, and bounded history from completed plays. Humans and the CPU execute the same defensive plans.
 
@@ -46,6 +46,7 @@ At a final result, Enter accepts the game and advances after a win. After a loss
 | Offensive pass call / defensive call before snap | 1–9, 0 |
 | Offensive run call before snap | Q W E R T Y U I O P |
 | Flip offensive call | X |
+| Switch defender in scrimmage or during punt/kickoff coverage | Right Shift |
 | Open offensive or defensive playbook before snap | L |
 | Flip defensive pressure before snap | R |
 | Cycle defensive pressure variant before snap | E |
@@ -65,25 +66,25 @@ Pause, statistics, replay, and loss of window focus suspend play. Restart is dis
 
 Halftime displays a window with the score and second-half receiver. Delay of game displays the 5-yard penalty (half the distance near the goal line) and repeats the down. Press Space to continue from either window; the penalty window holds both clocks until acknowledged.
 
-Sprint/turbo lasts up to 1.5 seconds while moving, followed by a 3-second recharge. Releasing Shift or stopping early also ends the burst and starts recharge. Holding Shift automatically starts another burst once ready. Human and CPU ball carriers share these limits, including punt/kickoff returns; the controlled linebacker can burst too. Catches and handoffs preserve the offensive turbo budget, and each new play starts ready. The live controls panel shows remaining turbo or recharge time; paused time does not recharge it.
+Sprint/turbo lasts up to 1.5 seconds while moving, followed by a 3-second recharge. Releasing Shift or stopping early also ends the burst and starts recharge. Holding Shift automatically starts another burst once ready. Human and CPU ball carriers share these limits, including punt/kickoff returns. Catches and handoffs preserve the offensive turbo budget, and switching defenders preserves the defensive turbo budget. Each new play starts ready. The live controls panel shows remaining turbo or recharge time; paused time does not recharge it.
 
-The playbook opens before scrimmage plays on both sides of the ball. Use the arrow keys to browse diagrams, S to find the coach's suggestion, Enter to call the highlighted play, and L or Esc to close. Space starts the play from the field. The offensive play clock keeps running while you browse. On defense, the CPU cadence waits while the playbook is open.
+The playbook opens before scrimmage plays on both sides of the ball. The coach's suggestion appears first. On a typical first down, the coach favors runs and passes with short or intermediate options. Hail Mary is recommended in the final eight seconds of regulation when the offense trails by four to seven points and can reach the end zone. Use the arrow keys to browse diagrams, S to return to the suggestion, Enter to call the highlighted play, and L or Esc to close. From the field, Space snaps on offense and signals readiness on defense. The offensive play clock keeps running while you browse. On defense, the CPU cadence waits while the playbook is open.
 
-On offense, Page Up and Page Down browse all 108 calls. Home and End jump to the first and last entries. T cycles pass/run, ] cycles formation, J cycles category, D cycles concept, and Backspace clears filters. F shows favorites, G toggles a favorite, and X flips the highlighted diagram.
+On offense, all 109 calls are in one list, with situational calls ahead of the rest. Scroll with the mouse wheel or arrows. Page Up and Page Down jump several rows, and Home and End jump to the first and last entries. G stars a call, and X flips its diagram. Press Up from the first row to select a kick or QB kneel.
 
 Favorites use permanent call IDs and are saved to `%LOCALAPPDATA%\RetroQB\playbook-favorites.json`. They survive matchup restart and relaunch. Missing calls are ignored, and unreadable preferences start an empty favorites list. If saving fails, the choice remains available for the current session.
 
-The defensive playbook includes Hail Mary Prevent and Goal Line Stand. On a receiving kickoff or punt, choose Return Left or Return Right to set the blockers' lane. Against a punt or field goal, choose its block call and press X when **JUMP NOW** appears. A successful block gives the receiving team possession near the kick spot.
+The defensive playbook includes Hail Mary Prevent and Goal Line Stand. On a receiving kickoff or punt, choose Return Left or Return Right to set the blockers' lane. Against a punt or field goal, choose its block call and press X when **JUMP NOW** appears just before the kick. A successful block gives the receiving team possession near the kick spot.
 
 For a field goal, press K before the snap, then Space to snap. Once the holder is ready, use Space to start the meter, lock power, and lock accuracy in the green zones. Distance includes the end zone and snap; attempts beyond 80 yards are unavailable, with kicks beyond 65 yards rated extreme difficulty. A miss changes possession without awarding points. Select another offensive call before snapping to leave kick setup. Punts are available only on fourth down in regulation. B selects the punt formation; Space snaps to the punter, who kicks downfield. On fourth down, the CPU considers field-goal distance, yards to gain, field position, and game urgency; it normally punts when backed up or facing a longer gap. Extreme-range attempts are reserved for game-changing situations.
 
-Kickoffs start each half and follow scores in regulation. Space starts your kick or readies your receiving team; CPU kickers also start automatically. The kicking side controls a coverage linebacker, while the receiving side controls the highlighted returner after the catch. WASD/arrows move in screen directions and Shift sprints. Coverage and blockers move on the field; tackles, sidelines, touchbacks, return touchdowns and return safeties determine the next possession. Kickoff flight does not consume the half clock; the clock starts on the return.
+Kickoffs start each half and follow scores in regulation. Space starts your kick or readies your receiving team; CPU kickers also start automatically. The kicking side starts at coverage linebacker. While a punt or kickoff is in flight or being returned, press Right Shift to switch to the closest other coverage player to the ball. The receiving side controls the highlighted returner after the catch. WASD/arrows move in screen directions and Left Shift sprints. Coverage and blockers move on the field; tackles, sidelines, touchbacks, return touchdowns and return safeties determine the next possession. Kickoff flight does not consume the half clock; the clock starts on the return.
 
 ## Records and current limitations
 
-Records live at `%LOCALAPPDATA%\RetroQB\player-records.json`, with a `.bak` backup. Version 2 preserves legacy records and ranks timed seasons separately. Detailed game results include both units' statistics and controlled-linebacker contributions. The season rating retains the existing offensive formula. Failed saves can be retried with Enter.
+Records live at `%LOCALAPPDATA%\RetroQB\player-records.json`, with a `.bak` backup. Version 2 preserves legacy records and ranks timed seasons separately. Detailed game results include both units' statistics and controlled-defender contributions. In timed seasons, stage progression is half the grade. Defense is 15% for the lowest-rated team and scales up to 40% for the highest-rated team. Offense makes up the rest. The defensive grade is based on touchdowns and net yards allowed per scrimmage snap, with a smaller contribution from sacks and interceptions. Failed saves can be retried with Enter.
 
-This is an arcade ruleset: no fumbles, extra-point attempts, defender switching, or manual tackle/swats. Punt and kickoff direction/distance are automatic and seeded; there are no onside kicks, fair-catch controls, or blocked kicks yet. Scrimmage replays remain available; punt/kickoff replay is not yet recorded. CPU field goals use seeded distance-based outcomes; human kicks use the timing meter. Delay of game is enforced, but the full football penalty rulebook is not simulated.
+This is an arcade ruleset: no fumbles, extra-point attempts, or manual tackle/swats. Punt and kickoff direction/distance are automatic and seeded. Onside kicks and fair catches are unavailable. Scrimmage replays remain available; punt/kickoff replay is not yet recorded. CPU field goals use seeded distance-based outcomes; human kicks use the timing meter. Delay of game is enforced, but the full football penalty rulebook is not simulated.
 
 Phase 6 automated verification is documented in the [release report](docs/phase6-verification.md). Hands-on balance, defensive influence, and pacing review remain pending; automated simulations do not establish those qualities.
 

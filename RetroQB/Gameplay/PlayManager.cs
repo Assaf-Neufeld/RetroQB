@@ -199,7 +199,7 @@ public sealed class PlayManager
         }
     }
 
-    public PlayType GetSuggestedPlayType() => GetSuggestedPlaySelection().Type;
+    public PlayType GetSuggestedPlayType() => SuggestedPlay.Family;
 
     public string GetSuggestedPlayLabel()
     {
@@ -211,13 +211,14 @@ public sealed class PlayManager
     {
         get
         {
-            var suggested = GetSuggestedPlaySelection();
+            var context = CallContext;
+            if (OffensiveCallScoring.IsHailMarySituation(context, RecommendationRoster)
+                && _resolvedCalls.TryGetValue(PlaybookBuilder.HailMaryId, out var hailMary))
+                return hailMary;
+            var suggested = PlaySuggestion.GetSuggestedPlay(context, RecommendationRoster, RecommendationMemory, PassPlays, RunPlays);
             return (suggested.Type == PlayType.Pass ? PassPlays : RunPlays)[suggested.Index];
         }
     }
-
-    private (PlayType Type, int Index) GetSuggestedPlaySelection() =>
-        PlaySuggestion.GetSuggestedPlay(CallContext, RecommendationRoster, RecommendationMemory, PassPlays, RunPlays);
 
     private PlaySituation GetPlaySituation() => new(Down, Distance, LineOfScrimmage, FirstDownLine);
 

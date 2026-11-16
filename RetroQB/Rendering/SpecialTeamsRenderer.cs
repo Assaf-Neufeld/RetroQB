@@ -36,7 +36,7 @@ public static class SpecialTeamsRenderer
             var end = Constants.WorldToScreen(new(play.ReturnLaneX, play.Returner.Position.Y - 10));
             Gameplay.Controllers.DrawingController.DrawRetroRouteSegment(start, end, true, Palette.Cyan, 3, false);
         }
-        var controlled = userReceiving ? play.Returner : play.Coverage[play.ControlledCoverageIndex];
+        var controlled = userReceiving ? play.Returner : play.ControlledCoveragePlayer;
         GameplayHud.ControlRing(controlled.Position, 14, handoffHighlight);
     }
 

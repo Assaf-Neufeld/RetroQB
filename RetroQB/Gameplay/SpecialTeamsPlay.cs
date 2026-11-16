@@ -27,7 +27,9 @@ public sealed class SpecialTeamsPlay
     public float ReturnLaneX => GetReturnLaneX(DefenseCall);
     internal float GetReturnLaneX(KickDefenseCall? call)
         => Math.Clamp(_landing.X + (call == KickDefenseCall.ReturnLeft ? -12 : 12), 4, Constants.FieldWidth - 4);
-    public int ControlledCoverageIndex => 3;
+    /// <summary>Index into the coverage unit, with the kicker at the end.</summary>
+    public int ControlledCoverageIndex { get; private set; } = 3;
+    public SpecialTeamsPlayer ControlledCoveragePlayer => _coveragePlayers[ControlledCoverageIndex];
     public Vector2 BallPosition { get; private set; }
     public float BallHeight { get; private set; }
     public float LineOfScrimmage { get; }
@@ -94,6 +96,22 @@ public sealed class SpecialTeamsPlay
         if (Phase != SpecialTeamsPhase.Setup || call is KickDefenseCall.FieldGoalBlock or KickDefenseCall.SafeRush
             || IsKickoff && call == KickDefenseCall.PuntBlock) return;
         DefenseCall = call;
+    }
+
+    internal void SwitchCoveragePlayer()
+    {
+        if (Phase is not (SpecialTeamsPhase.Flight or SpecialTeamsPhase.Return)) return;
+        int closest = ControlledCoverageIndex;
+        float closestDistance = float.PositiveInfinity;
+        for (int i = 0; i < _coveragePlayers.Length; i++)
+        {
+            if (i == ControlledCoverageIndex) continue;
+            float distance = Vector2.DistanceSquared(_coveragePlayers[i].Position, BallPosition);
+            if (distance >= closestDistance) continue;
+            closest = i;
+            closestDistance = distance;
+        }
+        ControlledCoverageIndex = closest;
     }
 
     public void Update(float dt, Vector2 movement, bool sprint, bool userReceiving, bool jump = false)

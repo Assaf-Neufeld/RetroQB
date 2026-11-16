@@ -30,9 +30,15 @@ public sealed class OffensiveStrategyMemory
 /// <summary>Shared own-call scoring; no defensive definitions, assignments or call IDs are accepted.</summary>
 public static class OffensiveCallScoring
 {
+    internal static bool IsHailMarySituation(OffensiveCallContext context, OffensiveTeamAttributes roster)
+        => context.LateGame && !context.Overtime && context.SecondsRemaining is > 0 and <= 8
+            && context.ScoreMargin is >= -7 and <= -4 && context.Situation.YardsToGoal >= 20
+            && context.Situation.YardsToGoal + 4 <= roster.GetQbMaxThrowDistance();
+
     public static float Weight(ResolvedPlay play, OffensiveCallContext context, OffensiveTeamAttributes roster,
         OffensiveStrategyMemory? memory = null)
     {
+        if (play.Id == PlaybookBuilder.HailMaryId) return IsHailMarySituation(context, roster) ? 8f : 0f;
         var situation = context.Situation;
         float fit = PlaySuggestion.GetPlayWeight(play, situation);
         if (play.Family == PlayType.Run)

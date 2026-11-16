@@ -50,10 +50,9 @@ public sealed class OffensiveIntegrationTests
         var s = new FullMatchSession(new ScriptedInput(), 101, new(user, opponent, user.Id, start: new(70, 4, 6)));
         s.Update(0, new(Browser: new(Toggle: true)));
         Assert.Equal(0, s.Browser.Cursor);
-        Assert.Contains(s.Browser.SuggestedPlay.Id, s.Browser.Results.Take(4).Select(play => play.Id));
-        Assert.Equal(new[] { PlayType.Pass, PlayType.Pass, PlayType.Run, PlayType.Run },
-            s.Browser.Results.Take(4).Select(play => play.Family));
-        for (int row = 0; row < 3; row++) s.Update(0, new(Browser: new(Row: 1)));
+        Assert.Equal(s.Browser.SuggestedPlay.Id, s.Browser.Results[0].Id);
+        Assert.Equal(2, s.Browser.Results.Take(4).Select(play => play.Family).Distinct().Count());
+        s.Update(0, new(Browser: new(Row: -1)));
         Assert.Equal(0, s.Browser.SpecialCursor);
         s.Update(0, new(Browser: new(Select: true), Ready: true));
         Assert.Equal(MatchAction.FieldGoal, s.Action);
@@ -91,12 +90,12 @@ public sealed class OffensiveIntegrationTests
     {
         var s = Session(); var active = s.Drive.Plays.SelectedPlay;
         s.Update(.5f, new(Browser: new(Toggle: true), Ready: true));
-        s.Update(.5f, new(Browser: new(Category: true, Favorites: true), Call: 1, Run: 2,
+        s.Update(.5f, new(Browser: new(Scroll: 1), Call: 1, Run: 2,
             Ready: true, Kick: true, Punt: true, Kneel: true, Replay: true, Statistics: true));
         Assert.Same(active, s.Drive.Plays.SelectedPlay); Assert.False(s.Drive.Live);
         Assert.Equal(19, s.Clock.PlaySeconds, 5); Assert.Equal(3, s.Clock.Timeouts(s.Match.User.Definition.Id));
         Assert.False(s.ShowStatistics); Assert.False(s.Replay.IsPlaying);
-        Assert.Empty(s.Browser.Results);
+        Assert.Equal(s.Drive.Plays.Catalog.Plays.Count, s.Browser.Results.Count);
         s.Update(1, new(Focused: false)); Assert.Equal(19, s.Clock.PlaySeconds, 5);
         s.Update(.5f, new(Browser: new(Close: true), Pause: true));
         Assert.False(s.Browser.IsOpen); Assert.Equal(ClockSuspension.None, s.Clock.Suspension);
@@ -133,18 +132,22 @@ public sealed class OffensiveIntegrationTests
     }
 
     [Fact]
-    public void FiltersPagingAndPreviewFlipPreserveActiveExecution()
+    public void CatalogScrollsWithoutHidingCallsOrReplacingActiveExecution()
     {
         var s = Session(); s.Browser.Open(); var active = s.Drive.Actors.Qb;
+        var ids = s.Browser.Results.Select(p => p.Id).ToArray();
+        var sheet = s.Drive.Plays.CallSheet;
+        var priorities = sheet.PassIds.Concat(sheet.RunIds).Append(s.Browser.SuggestedPlay.Id).ToHashSet();
+        Assert.Equal(s.Drive.Plays.Catalog.Plays.Select(p => p.Id).Order(), ids.Order());
+        Assert.All(ids.Take(priorities.Count), id => Assert.Contains(id, priorities));
+        s.Browser.Update(new(Scroll: 1)); Assert.Equal(4, s.Browser.FirstVisible);
         s.Browser.Update(new(Jump: -1)); s.Browser.Update(new(Page: 1));
         Assert.Equal(12, s.Browser.Cursor);
-        s.Browser.Update(new(Jump: 1)); Assert.Equal(107, s.Browser.Cursor);
-        s.Browser.Update(new(Family: true)); Assert.All(s.Browser.Results, p => Assert.Equal(PlayType.Pass, p.Family));
-        s.Browser.Update(new(Formation: true)); Assert.All(s.Browser.Results, p => Assert.Equal(s.Browser.Formation, p.Info.Formation));
-        s.Browser.Update(new(Category: true)); Assert.All(s.Browser.Results, p => Assert.Equal(s.Browser.Category, p.Info.Category));
-        s.Browser.Update(new(Concept: true)); Assert.All(s.Browser.Results, p => Assert.Equal(s.Browser.Concept, p.Info.Concept));
+        s.Browser.Update(new(Jump: 1)); Assert.Equal(ids.Length - 1, s.Browser.Cursor);
+        Assert.InRange(s.Browser.Cursor - s.Browser.FirstVisible, 0, PlaybookBrowser.PageSize - 1);
+        s.Browser.Update(new(Suggestion: true)); Assert.Equal(0, s.Browser.FirstVisible);
         Assert.Same(active, s.Drive.Actors.Qb); Assert.Empty(s.Match.History);
-        s.Browser.Update(new(Reset: true)); Assert.Equal(108, s.Browser.Results.Count);
+        Assert.Equal(ids, s.Browser.Results.Select(p => p.Id));
     }
 
     [Fact]
@@ -153,7 +156,7 @@ public sealed class OffensiveIntegrationTests
         var s = Session(); var sheet = s.Drive.Plays.CallSheet;
         s.Browser.Open(); string id = s.Browser.Preview!.Id;
         s.Browser.Update(new(Star: true)); Assert.Same(sheet, s.Drive.Plays.CallSheet);
-        s.Browser.Update(new(Favorites: true)); Assert.Equal(id, Assert.Single(s.Browser.Results).Id);
+        Assert.Equal(s.Drive.Plays.Catalog.Plays.Count, s.Browser.Results.Count);
         s.Restart(); Assert.False(s.Browser.IsOpen); Assert.True(s.Browser.Favorites.Contains(id));
         string path = Settings(); var favorites = new PlaybookFavorites(s.Drive.Plays.Catalog, path);
         favorites.Toggle(id); Assert.True(new PlaybookFavorites(s.Drive.Plays.Catalog, path).Contains(id));
@@ -183,11 +186,39 @@ public sealed class OffensiveIntegrationTests
     [Fact]
     public void InputMappingFeedsBrowserEdgesSeparatelyFromExistingQuickKeys()
     {
-        var keys = new HashSet<KeyboardKey> { KeyboardKey.L, KeyboardKey.Down, KeyboardKey.RightBracket, KeyboardKey.Enter, KeyboardKey.J, KeyboardKey.G };
-        var input = new InputManager(keys.Contains); var browser = input.GetBrowserInput();
-        Assert.True(browser.Toggle); Assert.Equal(1, browser.Row); Assert.True(browser.Formation);
-        Assert.True(browser.Select); Assert.True(browser.Category); Assert.True(browser.Star);
+        var keys = new HashSet<KeyboardKey> { KeyboardKey.L, KeyboardKey.Down, KeyboardKey.Enter, KeyboardKey.G };
+        var input = new InputManager(keys.Contains, () => -1); var browser = input.GetBrowserInput();
+        Assert.True(browser.Toggle); Assert.Equal(1, browser.Row); Assert.Equal(1, browser.Scroll);
+        Assert.True(browser.Select); Assert.True(browser.Star);
         Assert.False(input.IsTimeoutPressed());
+    }
+
+    [Fact]
+    public void RightShiftSwitchesBeforeADefensiveSnapAndSpaceReadiesIt()
+    {
+        var keys = new HashSet<KeyboardKey>();
+        var input = new InputManager(keys.Contains);
+        var user = TeamCatalog.Get("ballers");
+        var cpu = TeamCatalog.ForStage(SeasonStage.RegularSeason);
+        var defense = new FullMatchSession(input, 101, new(user, cpu, cpu.Id));
+        defense.Update(0, new(Browser: new(Close: true)));
+        var original = defense.Drive.Linebacker;
+
+        keys.Add(KeyboardKey.RightShift);
+        defense.Update(0, new(Ready: input.IsSpacePressed(), SwitchDefender: input.IsDefenderSwitchPressed()));
+        Assert.NotSame(original, defense.Drive.Linebacker);
+        Assert.False(defense.Drive.Live);
+        Assert.False(input.IsBlockJumpPressed());
+
+        keys.Clear();
+        keys.Add(KeyboardKey.X);
+        Assert.True(input.IsBlockJumpPressed());
+        Assert.False(input.IsDefenderSwitchPressed());
+        keys.Clear();
+        keys.Add(KeyboardKey.Space);
+        Assert.False(input.IsDefenderSwitchPressed());
+        defense.Update(0, new(Ready: input.IsSpacePressed(), SwitchDefender: input.IsDefenderSwitchPressed()));
+        Assert.True(defense.Drive.Live);
     }
 
     [Fact]
@@ -220,6 +251,41 @@ public sealed class OffensiveIntegrationTests
         pressure.RecordCall(screen.Id); Assert.True(OffensiveCallScoring.Weight(screen, context, roster, pressure) < ordinary);
         var otherRoster = TeamCatalog.Get("bloodline-bastion").Offense;
         Assert.NotEqual(OffensiveCallScoring.Weight(screen, context, roster), OffensiveCallScoring.Weight(screen, context, otherRoster));
+    }
+
+    [Fact]
+    public void HailMaryMovesToTheTopOnlyForAReachableLastChanceTouchdown()
+    {
+        const string hailMary = PlaybookBuilder.HailMaryId;
+        var s = Session();
+        var plays = s.Drive.Plays;
+        s.Browser.Open();
+        Assert.NotEqual(hailMary, s.Browser.SuggestedPlay.Id);
+        Assert.True(s.Browser.SuggestedPlay.Family == PlayType.Run
+            || s.Browser.SuggestedPlay.Definition.Info.Category != PlayCategory.Vertical);
+        Assert.DoesNotContain(hailMary, plays.CallSheet.PassIds);
+        Assert.Equal(hailMary, s.Browser.Results[^1].Id);
+        var original = s.Browser.Preview;
+
+        var lastChance = new OffensiveCallContext(new(1, 10, 80, 90), ScoreMargin: -7, SecondsRemaining: 5, LateGame: true);
+        var roster = TeamCatalog.Get("ballers").Offense;
+        var cpu = new OffensiveCoordinator(new(101));
+        plays.RecommendationContext = () => lastChance;
+        s.Browser.Update(new());
+        Assert.Equal(hailMary, s.Browser.Results[0].Id);
+        Assert.Same(original, s.Browser.Preview);
+        Assert.Equal(hailMary, cpu.Select(lastChance, new(), roster));
+        s.Browser.Update(new(Suggestion: true));
+        Assert.Equal(hailMary, s.Browser.Preview!.Id);
+
+        var call = plays.Resolved(hailMary);
+        foreach (var other in new[] { lastChance with { LateGame = false }, lastChance with { Overtime = true },
+            lastChance with { SecondsRemaining = 20 }, lastChance with { ScoreMargin = -3 },
+            lastChance with { Situation = new(1, 10, 30, 40) }, lastChance with { Situation = new(1, 5, 105, 110) } })
+        {
+            Assert.Equal(0, OffensiveCallScoring.Weight(call, other, roster));
+            Assert.NotEqual(hailMary, cpu.Select(other, new(), roster));
+        }
     }
 
     [Fact]
@@ -259,15 +325,14 @@ public sealed class OffensiveIntegrationTests
         input.Frame = new(Space: true); game.Update(0); Assert.Equal(GameState.PlayActive, game.CaptureSnapshot().State);
     }
 
-    [Theory] [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
-    public void FilteringOrFavoritingTheSamePreviewPreservesItsFlipAndResolvedIdentity(int operation)
+    [Fact]
+    public void FavoritingTheSamePreviewPreservesItsFlipAndResolvedIdentity()
     {
         var s = Session(); s.Browser.Open();
         s.Browser.Favorites.Toggle(s.Browser.Preview!.Id);
         s.Browser.Update(new(Flip: true)); var preview = s.Browser.Preview!;
         var active = s.Drive.Plays.SelectedPlay;
-        s.Browser.Update(operation switch { 0 => new(Family: true), 1 => new(Favorites: true),
-            2 => new(Reset: true), _ => new(Star: true) });
+        s.Browser.Update(new(Star: true));
         Assert.Same(preview, s.Browser.Preview); Assert.True(s.Browser.Preview!.IsFlipped != active.IsFlipped);
         Assert.Same(active, s.Drive.Plays.SelectedPlay);
     }

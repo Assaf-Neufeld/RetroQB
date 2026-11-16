@@ -1,6 +1,6 @@
 # Expanded playbook — phase 3
 
-The production catalog contains **108 calls**: 57 authored passes, 49 authored runs,
+The production catalog contains **109 calls**: 58 authored passes, 49 authored runs,
 and one generated wildcard per family. The original 100 calls keep their permanent
 IDs. Eight screen/bootleg/rollout calls were added in offensive improvement Step 2.
 Mirroring is an additional option and is not counted as another call.
@@ -17,7 +17,7 @@ The existing `1–9, 0` pass keys and `Q–P` run keys remain. Press **X** befor
 mirror the entire call: players, routes, blockers, mesh point, and run direction.
 The same players keep their targeting numbers. **Space** snaps the ball.
 
-Press **L** before an offensive snap to browse all 108 calls. The field shows an independent preview of the highlighted call, with its routes, blockers, run lane or assisted QB path. **Enter** selects the preview by permanent ID and brings it into the quick sheet; selection and preview do not count as usage. Browsing or confirming a wildcard preserves its current generated assignments. The regular wildcard hotkey still generates a new call when selected again.
+Press **L** before an offensive snap to browse all 109 calls. The field shows an independent preview of the highlighted call, with its routes, blockers, run lane or assisted QB path. **Enter** selects the preview by permanent ID and brings it into the quick sheet; selection and preview do not count as usage. Browsing or confirming a wildcard preserves its current generated assignments. The regular wildcard hotkey still generates a new call when selected again.
 
 Browser keys: **Up/Down**, **Page Up/Down**, **Home/End** navigate; **T** cycles family, **]** formation, **C** category, **D** concept; **Backspace** resets filters. **X** mirrors the preview. **G** toggles a saved favorite and **F** shows only favorites. **L/Esc** closes the browser. Filters combine, so an empty view is possible. The timed match's play clock continues; delay penalties rebase preview geometry, and period/possession changes close the browser. Focus loss suspends the clock normally. Favorites never silently replace the quick sheet.
 

@@ -45,7 +45,7 @@ internal static class MatchPlayPanelRenderer
         {
             content.Line(special.IsKickoff ? "KICKOFF" : "PUNT", Palette.Muted, layout.Hint);
             content.Wrapped(session.SelectedKickDefense is { } call ? PlaybookBrowserRenderer.KickName(call)
-                : session.UserReceivingKick ? "YOU: KICK RETURNER" : "YOU: COVERAGE LINEBACKER", Palette.Gold);
+                : session.UserReceivingKick ? "YOU: KICK RETURNER" : $"YOU: {special.ControlledCoveragePlayer.Role} (COVERAGE)", Palette.Gold);
             content.Section("YOUR JOB");
             content.Wrapped(special.Phase == SpecialTeamsPhase.Snap && special.BlockRush != null ? "Press X when JUMP NOW appears."
                 : session.UserReceivingKick ? "Follow your blockers and find the open return lane." : "Beat the blockers, contain the return, and make the tackle.");
@@ -75,13 +75,15 @@ internal static class MatchPlayPanelRenderer
         else if (defending)
         {
             var assignment = recorded?.Assignments ?? drive.SelectedDefense;
+            var controlledSlot = frame == null ? drive.Linebacker.Slot
+                : frame.ControlledDefender?.Slot ?? recorded?.ControlledDefender ?? assignment.ControlledSlot;
             var plan = frame != null ? recorded?.CompiledPlan : drive.CompiledPlan;
             var decision = frame?.DefensiveDecision ?? (frame == null ? drive.Execution.DefenseRuntime?.Current : null);
             content.Line(assignment.Definition.Name, Palette.Gold);
-            content.Line($"YOU: {assignment.ControlledSlot}");
-            var cue = decision?.Decisions.Single(i => i.Actor == assignment.ControlledSlot);
-            content.Wrapped(cue == null ? DefensivePlanPresentation.DescribeAssignment(plan, assignment.ControlledSlot,
-                assignment.Assignments.Single(a => a.Slot == assignment.ControlledSlot).Responsibility)
+            content.Line($"YOU: {controlledSlot}");
+            var cue = decision?.Decisions.Single(i => i.Actor == controlledSlot);
+            content.Wrapped(cue == null ? DefensivePlanPresentation.DescribeAssignment(plan, controlledSlot,
+                assignment.Assignments.Single(a => a.Slot == controlledSlot).Responsibility)
                 : DefensivePlanPresentation.Describe(cue), maxLines: 3);
             if (plan != null) content.Wrapped(DefensivePlanPresentation.PressureSummary(plan, decision), Palette.Muted, 3, layout.Hint);
             if (selecting)
@@ -94,12 +96,16 @@ internal static class MatchPlayPanelRenderer
                 content.Line("Red: rush", DefensivePlayDiagram.Rush);
                 content.Line("Gold: your defender", Palette.Gold);
             }
-            else if (decision != null && (decision.Observation.ConfirmedCarrier && decision.Run != null || decision.Coverage != null))
+            else if (decision != null)
             {
-                content.Section("LIVE ASSIGNMENT");
-                // Run guidance supersedes coverage guidance once the carrier is confirmed.
-                if (decision.Observation.ConfirmedCarrier && decision.Run is { } run) content.Wrapped(DefensivePlayRenderer.RunCue(run));
-                else if (decision.Coverage is { } board) content.Wrapped(DefensivePlayRenderer.CoverageCue(board, assignment.ControlledSlot));
+                string? guidance = decision.Observation.ConfirmedCarrier && decision.Run is { } run
+                    ? DefensivePlayRenderer.RunCue(run)
+                    : decision.Coverage is { } board ? DefensivePlayRenderer.CoverageCue(board, controlledSlot) : null;
+                if (guidance != null)
+                {
+                    content.Section("LIVE ASSIGNMENT");
+                    content.Wrapped(guidance);
+                }
             }
         }
         else if (frame != null)
@@ -147,7 +153,7 @@ internal static class MatchPlayPanelRenderer
     internal static string Controls(FullMatchSession session, bool defending, CompletedDriveSummary? summary = null)
     {
         if (session.Replay.CurrentFrame != null) return "Space / F: return\nEsc: pause | Tab: statistics";
-        const string common = "WASD/arrows: move | Shift: burst\nEsc: pause\nTab: stats | F: replay | Z: restart";
+        const string common = "WASD/arrows: move | Left Shift: burst\nEsc: pause\nTab: stats | F: replay | Z: restart";
         string replay = session.Drive.LastReplay != null ? " | F: replay" : "";
         if (session.Timed.Finished) return $"Tab: stats{replay} | Z: restart";
         if (session.DelayPenaltyYards != null) return "Space: acknowledge penalty\nTab: statistics | Esc: pause\nZ: restart";
@@ -161,6 +167,8 @@ internal static class MatchPlayPanelRenderer
         if (session.SpecialTeams is { } special)
         {
             if (special.Phase == SpecialTeamsPhase.Snap && special.BlockRush != null) return "X: jump when prompted\n" + common;
+            if (!session.UserReceivingKick && special.Phase is SpecialTeamsPhase.Flight or SpecialTeamsPhase.Return)
+                return "Right Shift: switch defender\n" + common;
             if (special.Phase != SpecialTeamsPhase.Setup) return common;
             string action = session.UserReceivingKick ? "Ready to receive" : special.IsKickoff ? "Kick" : "Punt";
             return $"Space: {action}\n" + (session.UserDefendingKick ? "L: return and block calls\n" : "") + common;
@@ -175,8 +183,9 @@ internal static class MatchPlayPanelRenderer
                 KickPhase.Accuracy => "Space: lock accuracy / kick\n",
                 _ => ""
             }) + "Esc: pause\nTab: stats | Z: restart";
-        if (session.Drive.Live) return (!defending && session.Action == MatchAction.Scrimmage
-            && session.Drive.Plays.SelectedPlay.Family == PlayType.Pass ? "1-5: throw to receiver\n" : "") + common;
+        if (session.Drive.Live) return (session.Action != MatchAction.Scrimmage ? ""
+            : defending ? "Right Shift: switch defender\n" : session.Drive.Plays.SelectedPlay.Family == PlayType.Pass
+                ? "1-5: throw to receiver\n" : "") + common;
         if (session.Action == MatchAction.Kneel) return "Space: kneel\n1-9/0 or Q-P: cancel kneel\n" + common;
         if (defending)
         {
@@ -184,7 +193,8 @@ internal static class MatchPlayPanelRenderer
             var plan = drive.CompiledPlan;
             string selection = plan == null ? "" : $"Q: {drive.PersonnelSelection} ({plan.Package}) | W: {plan.Front}\nPressure: {plan.Pressure.Selection.Kind}" + (plan.Pressure.Selection.Kind == PressureKind.Base ? "\n" : $" / {plan.Pressure.Selection.Side}\n");
             string feedback = drive.SelectionRejection is { } reason ? reason + "\n" : "";
-            return selection + feedback + "L: playbook | Space: ready\n1-9 / 0: quick call | C: timeout\nE: pressure | R: flip side\nQ: personnel | W: front\n" + common;
+            string ready = session.Action == MatchAction.Scrimmage ? "Space: ready\nRight Shift: switch defender\n" : "Space: ready\n";
+            return selection + feedback + ready + "L: playbook | C: timeout\n1-9 / 0: quick call\nE: pressure | R: flip side\nQ: personnel | W: front\n" + common;
         }
         return "Space: snap | X: flip\nL: playbook | C: timeout\n1-9 / 0: pass | Q-P: run\nK: field goal | B: punt | V: kneel\n" + common;
     }

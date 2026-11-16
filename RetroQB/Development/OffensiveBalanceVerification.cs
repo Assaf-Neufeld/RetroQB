@@ -103,7 +103,7 @@ internal static class OffensiveBalanceVerification
                     var d = s.Drive;
                     var delta = d.Execution.Control.HumanOnDefense ? (d.Actors.Ball.Holder?.Position ?? d.Actors.Ball.Position) - d.Linebacker.Position
                         : d.Actors.Ball.State == BallState.HeldByReceiver ? Vector2.UnitY : Vector2.Zero;
-                    if (s.SpecialTeams is { } st) delta = s.UserReceivingKick ? -Vector2.UnitY : st.Returner.Position - st.Coverage[st.ControlledCoverageIndex].Position;
+                    if (s.SpecialTeams is { } st) delta = s.UserReceivingKick ? -Vector2.UnitY : st.Returner.Position - st.ControlledCoveragePlayer.Position;
                     int? call = null, run = null;
                     if (!s.HumanOnDefense && !d.Live && d.LastResult == null && selected != s.Match.History.Count)
                     {

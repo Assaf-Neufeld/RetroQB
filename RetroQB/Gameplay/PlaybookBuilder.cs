@@ -7,6 +7,7 @@ namespace RetroQB.Gameplay;
 /// <summary>The existing catalog, authored by stable player slot with no setup-time substitutions.</summary>
 public static class PlaybookBuilder
 {
+    internal const string HailMaryId = "pass.hail-mary";
     private static readonly FormationType[] PassWildcardFormations =
     [
         FormationType.BaseTripsRight, FormationType.BaseTripsLeft, FormationType.BaseSplit,
@@ -36,7 +37,7 @@ public static class PlaybookBuilder
         }),
         Pass("pass.four-verts", "Four Verts", FormationType.PassSpread, new()
         {
-            [WR1] = R(Go), [WR2] = R(Go), [WR3] = R(Go), [WR4] = R(Go), [TE1] = R(Go)
+            [WR1] = R(Go), [WR2] = R(Go), [WR3] = R(Go), [WR4] = R(Go), [TE1] = R(Hitch)
         }),
         Pass("pass.deep-ins", "Deep Ins", FormationType.BaseBunchLeft, new()
         {
@@ -83,7 +84,12 @@ public static class PlaybookBuilder
         Run("run.draw", "Draw", FormationType.RunPistolStrongRight, RunConcept.Draw, 0, Heavy(Go, Flat))
     ];
 
-    public static PlayCatalog BuildCatalog() => new(BuildPassPlays().Concat(BuildRunPlays()).Concat(ExpandedPlaybook.Build()).Concat(DesignedPlaybook.Build()));
+    public static PlayCatalog BuildCatalog() => new(BuildPassPlays().Concat(BuildRunPlays())
+        .Concat(ExpandedPlaybook.Build()).Concat(DesignedPlaybook.Build())
+        .Append(Pass(HailMaryId, "Hail Mary", FormationType.PassEmpty, new()
+        {
+            [WR1] = R(Go), [WR2] = R(Go), [WR3] = R(Go), [WR4] = R(Go), [TE1] = R(Go)
+        })));
 
     public static PlayDefinition CreatePassWildcardPlay(Random rng)
     {

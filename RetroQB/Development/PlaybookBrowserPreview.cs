@@ -16,7 +16,7 @@ internal static class PlaybookBrowserPreview
         try
         {
             foreach (var (width, height) in new[] { (1000, 700), (1280, 720), (1440, 900), (1920, 1080) })
-            foreach (string state in new[] { "catalog", "screen", "bootleg-flipped", "favorites", "empty", "filters", "selected" })
+            foreach (string state in new[] { "catalog", "screen", "bootleg-flipped", "scrolled", "selected" })
             {
                 Raylib.SetWindowSize(width, height);
                 var user = TeamCatalog.Get("ballers"); var opponent = TeamCatalog.ForStage(SeasonStage.RegularSeason);
@@ -27,11 +27,9 @@ internal static class PlaybookBrowserPreview
                 s.Update(0, new(Browser: new(Toggle: true)));
                 string id = state == "bootleg-flipped" ? "pass.ace.bootleg" : "pass.gun-doubles.rb-screen";
                 int index = s.Browser.Results.ToList().FindIndex(p => p.Id == id);
-                if (state != "catalog") s.Update(0, new(Browser: new(Move: index - s.Browser.Cursor)));
+                if (state == "scrolled") s.Update(0, new(Browser: new(Scroll: 4)));
+                else if (state != "catalog") s.Update(0, new(Browser: new(Move: index - s.Browser.Cursor)));
                 if (state == "bootleg-flipped") s.Update(0, new(Browser: new(Flip: true)));
-                if (state == "favorites") s.Update(0, new(Browser: new(Favorites: true)));
-                if (state == "filters") s.Update(0, new(Browser: new(Category: true, Family: true)));
-                if (state == "empty") s.Update(0, new(Browser: new(Category: true, Favorites: true)));
                 if (state == "selected") s.Update(0, new(Browser: new(Select: true)));
                 Capture(() => new FullMatchRenderer().Draw(s), $"{state}-{width}x{height}.png");
 

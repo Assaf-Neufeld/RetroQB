@@ -40,6 +40,7 @@ public sealed class DefensiveDrive
     private readonly Dictionary<string, string> _unavailableCalls = new();
     public DefensiveCallSelection? CpuSelection { get; private set; }
     private DefensiveOutcomeTracker? _defenseOutcome;
+    internal DefenderSlot? DesignatedDefender { get; private set; }
     public string PersonnelSelection => _requestedPackage?.ToString() ?? "Auto";
     public bool SupportsDefense(string id) => Engine == DefensiveEngineMode.Legacy || _compiledCalls.ContainsKey(id);
     public TimedMatch Timed { get; }
@@ -112,7 +113,7 @@ public sealed class DefensiveDrive
     private void PrepareActors()
     {
         PreparedOffenseId = Match.PossessionId;
-        Execution.Control = new(HumanOnDefense);
+        Execution.Control = new(HumanOnDefense) { SelectedDefender = DesignatedDefender };
         var context = new DefensiveContext(Plays.LineOfScrimmage, Match.Series.Distance, Match.Series.Down,
             Match.Offense.Score, Match.Defense.Score, Match.Stage, Plays.FirstDownLine);
         var formation = new FormationFactory().CreateFormation(Plays.SelectedPlay, context.LineOfScrimmage, Match.Offense.OffensiveAttributes);
@@ -378,6 +379,7 @@ public sealed class DefensiveDrive
 
     public void Restart()
     {
+        DesignatedDefender = null;
         Timed.Restart(); LastResult = null; LastReplay = null; LastReplayDefense = null; Throws = 0;
         Plays.StartNewGame(); LastReplayControlledIndex = -1;
         SelectedDefense = null!; CompiledPlan = null; _requestedPackage = null; _selectedFront = DefensiveFront.Even; Prepare();
@@ -389,8 +391,36 @@ public sealed class DefensiveDrive
     {
         LastResult = Timed.Resolve(new(Match.ActivePlay!.Id, Match.ActivePlay.OffenseId, reason, spot,
             reason == PlayEndReason.Kneel ? new(Rush: RushingRole.Quarterback) : null, KickReturn: kickReturn));
+        RestoreDesignatedDefender();
         return LastResult;
     }
+
+    internal bool SwitchDefender()
+    {
+        if (Complete || LastResult != null || Timed.Clock.Suspension != ClockSuspension.None
+            || Timed.Clock.Phase is not (ClockPhase.PreSnap or ClockPhase.LivePlay))
+            return false;
+
+        var defenders = Actors.Defenders;
+        var current = Execution.Control.ControlledDefender(defenders);
+        if (current == null || defenders.Count < 2) return false;
+
+        if (Live)
+        {
+            var ballPosition = Actors.Ball.Holder?.Position ?? Actors.Ball.Position;
+            var next = defenders.Where(d => d != current).MinBy(d => Vector2.DistanceSquared(d.Position, ballPosition))!;
+            Execution.Control = Execution.Control with { SelectedDefender = next.Slot };
+        }
+        else
+        {
+            DesignatedDefender = defenders[(defenders.IndexOf(current) + 1) % defenders.Count].Slot;
+            RestoreDesignatedDefender();
+        }
+        return true;
+    }
+
+    private void RestoreDesignatedDefender()
+        => Execution.Control = Execution.Control with { SelectedDefender = DesignatedDefender };
 
     public bool Snap()
     {
@@ -512,6 +542,7 @@ public sealed class DefensiveDrive
         long observedPlay = Match.ActivePlay!.Id;
         LastResult = Timed.Resolve(contact.ToEvent(Match.ActivePlay!, stats, Actors.CoverageScheme) with
             { ControlledDefender = controlled?.Slot, DefenseOutcome = _defenseOutcome?.Complete() });
+        RestoreDesignatedDefender();
         if (_observationSeconds > 0)
             observedOffense.OffenseStrategy.ObserveCompleted(observedPlay, _pressureSeconds / _observationSeconds, _tightSeconds / _observationSeconds);
         LastReplay = _recorder.FinalizeClip(contact.Reason switch
@@ -525,10 +556,11 @@ public sealed class DefensiveDrive
 
     private void CaptureReplay(float dt)
     {
+        var controlled = Execution.Control.ControlledDefender(Actors.Defenders);
         if (Execution.DefenseRuntime?.Current is { } frame)
-            _defenseOutcome?.Observe(frame, Actors.Ball.State, Execution.Control.ControlledDefender(Actors.Defenders)?.Slot);
+            _defenseOutcome?.Observe(frame, Actors.Ball.State, controlled?.Slot);
         _recorder.Capture(Actors.Qb, Actors.Ball, Actors.Receivers, Actors.Blockers, Actors.Defenders,
-            Plays.LineOfScrimmage, Plays.FirstDownLine, dt, Plays.Down, Execution.DefenseRuntime?.Current);
+            Plays.LineOfScrimmage, Plays.FirstDownLine, dt, Plays.Down, Execution.DefenseRuntime?.Current, controlled);
     }
 
     private void Clamp(Entity actor)

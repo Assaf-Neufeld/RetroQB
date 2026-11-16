@@ -25,6 +25,8 @@ public static class SituationalCallSheet
             var pool = catalog.Plays.Where(p => p.Family == family).ToList();
             var selected = new List<PlayDefinition>();
             var fits = pool.ToDictionary(p => p.Id, p => OffensiveCallScoring.Weight(PlayResolver.Resolve(p), context, roster, memory));
+            if (pool.Count > PlayCallSheet.PlaysPerFamily)
+                pool.RemoveAll(p => p.Id == PlaybookBuilder.HailMaryId && fits[p.Id] == 0f);
             while (selected.Count < PlayCallSheet.PlaysPerFamily)
             {
                 float Weight(PlayDefinition p)
