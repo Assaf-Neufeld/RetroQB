@@ -13,5 +13,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../../RetroQB.csproj" />
     <Using Include="Xunit" />
+    <EmbeddedResource Include="Fixtures/quarterback-parity.json" LogicalName="quarterback-parity.json" />
   </ItemGroup>
 </Project>

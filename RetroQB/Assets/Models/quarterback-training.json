@@ -1,0 +1,121 @@
+{
+  "architecture": "2-layer causal transformer, learned positions, 4 attention heads, width 32, FFN 64, ReLU",
+  "parameters": 23647,
+  "vocabulary": 95,
+  "context_tokens": 10,
+  "bytes": 94744,
+  "sha256": "0f32be2ca63ef08e1082ec0e0b9188cd1cb4d472299eb244c562c05fccafa266",
+  "Pretraining": {
+    "architecture": "2-layer causal transformer, learned positions, 4 attention heads, width 32, FFN 64, ReLU",
+    "parameters": 23647,
+    "vocabulary": 95,
+    "context_tokens": 10,
+    "training_examples": 65536,
+    "validation_examples": 8192,
+    "seed": 1937,
+    "validation_seed": 8193,
+    "steps": 1600,
+    "validation_split": "Distinct token sequences excluded from training.",
+    "teacher": "Authored quarterback utility policy. Synthetic features. No human data or self-play.",
+    "validation_mae": 0.006313028279691935,
+    "validation_action_agreement": 0.993408203125,
+    "training_seconds": 35.618120400002226,
+    "bytes": 94744,
+    "sha256": "4474bb1e073ffb4f13849a8ad2949285c635cef08f345059f2ae762af8a0dad6",
+    "torch": "2.5.1+cpu"
+  },
+  "OutcomeFineTuning": {
+    "method": "Outcome preference cross entropy on executed throws with 65% synthetic policy anchoring.",
+    "limitations": "Observational outcomes provide no counterfactual WAIT labels. Simulator evaluation is required for policy promotion.",
+    "split": "SHA-256 of GameId, or seed/team for simulator fixtures, assigns complete groups to train 70%, validation 20%, test 10%.",
+    "samples": {
+      "train": 1749,
+      "validation": 535,
+      "test": 148
+    },
+    "games": {
+      "train": 13,
+      "validation": 4,
+      "test": 1
+    },
+    "input_files": [
+      {
+        "path": "artifacts\\decision-model\\outcomes-training\\decisions-a77759f576be424fb0687d9ed2b56c49.jsonl",
+        "sha256": "837c61f13b0140e908b8fabdb1e38368a6cf44a590fa5e801ca61a825ec303af"
+      }
+    ],
+    "skipped_malformed_lines": 0,
+    "source_models": [
+      "4474bb1e073ffb4f13849a8ad2949285c635cef08f345059f2ae762af8a0dad6"
+    ],
+    "base_sha256": "4474bb1e073ffb4f13849a8ad2949285c635cef08f345059f2ae762af8a0dad6",
+    "candidate_sha256": "0f32be2ca63ef08e1082ec0e0b9188cd1cb4d472299eb244c562c05fccafa266",
+    "baseline": {
+      "train": {
+        "brier": 0.06800731271505356,
+        "preference_cross_entropy": 0.7081971764564514
+      },
+      "validation": {
+        "brier": 0.07223720103502274,
+        "preference_cross_entropy": 0.7186666131019592
+      },
+      "test": {
+        "brier": 0.0627543181180954,
+        "preference_cross_entropy": 0.595212459564209
+      }
+    },
+    "candidate": {
+      "train": {
+        "brier": 0.050696320831775665,
+        "preference_cross_entropy": 0.5676223635673523
+      },
+      "validation": {
+        "brier": 0.05740102753043175,
+        "preference_cross_entropy": 0.5820866823196411
+      },
+      "test": {
+        "brier": 0.05390971153974533,
+        "preference_cross_entropy": 0.5118011236190796
+      }
+    },
+    "selected_step": 600,
+    "training_seconds": 61.43644340004539
+  },
+  "GameplayEvaluation": {
+    "Accepted": true,
+    "BaseScore": 17.941544574187024,
+    "CandidateScore": 18.23259015284279,
+    "Base": {
+      "Model": "4474bb1e073ffb4f13849a8ad2949285c635cef08f345059f2ae762af8a0dad6",
+      "Plays": 3132,
+      "Failures": 0,
+      "Attempts": 3005,
+      "Completions": 2320,
+      "Interceptions": 81,
+      "Sacks": 80,
+      "Conversions": 1903,
+      "MeanGain": 15.54850498287157
+    },
+    "Candidate": {
+      "Model": "0f32be2ca63ef08e1082ec0e0b9188cd1cb4d472299eb244c562c05fccafa266",
+      "Plays": 3132,
+      "Failures": 0,
+      "Attempts": 3018,
+      "Completions": 2345,
+      "Interceptions": 87,
+      "Sacks": 71,
+      "Conversions": 1939,
+      "MeanGain": 15.806025657312775
+    }
+  },
+  "ReleaseDecisionTiming": {
+    "Candidates": 5,
+    "Iterations": 2000,
+    "MeanMs": 0.2079,
+    "P95Ms": 0.2237,
+    "P99Ms": 0.4125,
+    "MaxMs": 0.7022,
+    "Fallbacks": 0,
+    "CooperativeBudgetMs": 4
+  }
+}

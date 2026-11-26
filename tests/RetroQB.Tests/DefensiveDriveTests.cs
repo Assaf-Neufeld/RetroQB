@@ -236,6 +236,8 @@ public sealed class DefensiveDriveTests
     {
         var a = new DefensiveDrive(new ScriptedInput(), 42, fixedCall: "pass.mesh");
         var b = new DefensiveDrive(new ScriptedInput { Frame = new(ThrowTarget: 2, PassSelection: 3, RunSelection: 0) }, 42, fixedCall: "pass.mesh");
+        // Keep machine-load-dependent budget expiration separate from input isolation.
+        a.DecisionBudgetMilliseconds = b.DecisionBudgetMilliseconds = double.PositiveInfinity;
         a.Snap(); b.Snap();
         for (int i = 0; i < 1800 && a.Live; i++) { a.Update(1f / 60); b.Update(1f / 60); }
         Assert.Equal(a.LastResult, b.LastResult);

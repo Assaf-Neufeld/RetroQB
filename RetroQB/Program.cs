@@ -5,6 +5,7 @@ using RetroQB.Audio;
 using RetroQB.Core;
 using RetroQB.Gameplay;
 using RetroQB.Development;
+using RetroQB.AI;
 
 try
 {
@@ -53,6 +54,10 @@ static unsafe void SetWindowIconFromResource()
 }
 
 GameSession? session = null;
+using var decisionLog = new QuarterbackTrainingLog(Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RetroQB", "training",
+    $"decisions-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.jsonl"));
+QuarterbackTrainingLog.Active = decisionLog;
 
 try
 {
@@ -72,6 +77,7 @@ try
 }
 finally
 {
+    QuarterbackTrainingLog.Active = null;
 	session?.Dispose();
 	GameClockChime.Close();
 	Raylib.CloseWindow();

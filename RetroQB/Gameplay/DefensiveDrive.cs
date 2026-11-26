@@ -19,6 +19,25 @@ public sealed class DefensiveDrive
     private readonly TackleController _tackle;
     private readonly BallController _ball;
     private readonly QuarterbackAI _quarterback;
+    private QuarterbackTrainingLog? _trainingLog;
+    private string _trainingGameId = Guid.NewGuid().ToString("N");
+    private string _trainingSource = "game";
+    internal double DecisionBudgetMilliseconds
+    {
+        get => _quarterback.DecisionBudgetMilliseconds;
+        set => _quarterback.DecisionBudgetMilliseconds = value;
+    }
+
+    internal void EnableDecisionTraining(QuarterbackTrainingLog log, string gameId,
+        QuarterbackTransformer? model = null, bool offline = false)
+    {
+        _trainingLog = log;
+        _trainingGameId = gameId;
+        _trainingSource = "simulation";
+        _quarterback.DecisionHistory = new();
+        if (model != null) _quarterback.Model = model;
+        if (offline) _quarterback.DecisionBudgetMilliseconds = double.PositiveInfinity;
+    }
     private readonly BallCarrierAI _carrier = new();
     private readonly string? _fixedCall;
     private readonly bool _scriptedOffense;
@@ -80,6 +99,8 @@ public sealed class DefensiveDrive
         _fullMatch = match != null; _gameInput = input as IGameInput;
         Timed = match ?? new(user, cpu, cpu.Id, start: start, quarterSeconds: quarterSeconds);
         _quarterback = new(Match.Opponent.Tendencies.ReadIntervalSeconds);
+        _trainingLog = QuarterbackTrainingLog.Active;
+        if (_trainingLog != null) _quarterback.DecisionHistory = new();
         _setup = new(new FormationFactory(), new DefenseFactory(), new DefensiveCoordinator(Match.User.DefensiveMemory), _random);
         _ball = new(_random, new ThrowingMechanics(), new StatisticsTracker(), _priorities);
         _tackle = new(_random, _overlap);
@@ -380,6 +401,7 @@ public sealed class DefensiveDrive
     public void Restart()
     {
         DesignatedDefender = null;
+        _trainingGameId = Guid.NewGuid().ToString("N");
         Timed.Restart(); LastResult = null; LastReplay = null; LastReplayDefense = null; Throws = 0;
         Plays.StartNewGame(); LastReplayControlledIndex = -1;
         SelectedDefense = null!; CompiledPlan = null; _requestedPackage = null; _selectedFront = DefensiveFront.Even; Prepare();
@@ -477,7 +499,7 @@ public sealed class DefensiveDrive
             intent = new(Execution.Backfield.Phase == BackfieldPhase.Aborted ? Vector2.UnitY : Vector2.Zero);
         else if (_scriptedOffense)
             intent = new(Vector2.Zero, ReceiverIndex: LiveSeconds >= 1 ? _priorities.GetFirstReceiverIndex() : null);
-        else
+        else if (HumanOnDefense && Actors.Ball.State == BallState.HeldByQB)
         {
             var reads = Plays.SelectedPlay.Reads.Select(read =>
             {
@@ -493,8 +515,13 @@ public sealed class DefensiveDrive
                 Actors.Defenders.Select(d => d.Position).ToArray(),
                 Actors.Defenders.Select(d => new DefenderRead(d.Position, d.Velocity, d.IsBeingBlocked)).ToArray(),
                 Math.Clamp(Constants.BallMaxSpeed * Match.Offense.OffensiveAttributes.GetQbArmStrengthMultiplier(),
-                    Constants.BallMinSpeed, Constants.BallMaxSpeed * Constants.QbArmStrengthMax)), dt);
+                    Constants.BallMinSpeed, Constants.BallMaxSpeed * Constants.QbArmStrengthMax))
+            {
+                Down = Match.Series.Down,
+                FirstDownLine = Plays.FirstDownLine
+            }, dt);
         }
+        else intent = new(Vector2.Zero);
         if (Plays.SelectedPlay.Family == PlayType.Pass && Actors.Ball.State == BallState.HeldByQB)
         {
             _observationSeconds += dt;
@@ -516,7 +543,12 @@ public sealed class DefensiveDrive
             _ball.HandleThrowInput(Actors.Ball, Actors.Qb, Actors.Receivers, Actors.Defenders, Plays,
                 Match.Offense.OffensiveAttributes, past, _gameInput?.GetThrowTarget());
         if (HumanOnDefense && intent.ReceiverIndex is { } target && _ball.TryThrow(target, Actors.Ball, Actors.Qb, Actors.Receivers,
-            Actors.Defenders, Plays, Match.Offense.OffensiveAttributes, Execution.Backfield.AllowsThrow)) Throws++;
+            Actors.Defenders, Plays, Match.Offense.OffensiveAttributes, Execution.Backfield.AllowsThrow))
+        {
+            Throws++;
+            if (_quarterback.DecisionHistory?.LastOrDefault() is { } decision && decision.SelectedReceiver == target)
+                decision.ThrowExecuted = true;
+        }
         if (HumanOnDefense && intent.ThrowAway && _ball.TryThrowAway(Actors.Ball, Actors.Qb, Plays,
             Match.Offense.OffensiveAttributes, Execution.Backfield.AllowsThrow)) Throws++;
         foreach (var actor in Players) actor.Animation.Update(dt, actor.Velocity);
@@ -543,6 +575,15 @@ public sealed class DefensiveDrive
         LastResult = Timed.Resolve(contact.ToEvent(Match.ActivePlay!, stats, Actors.CoverageScheme) with
             { ControlledDefender = controlled?.Slot, DefenseOutcome = _defenseOutcome?.Complete() });
         RestoreDesignatedDefender();
+        if (_trainingLog != null && _quarterback.DecisionHistory is { Count: > 0 } history)
+        {
+            var start = Match.StartOf(observedPlay);
+            _trainingLog.TryRecord(new(1, _trainingGameId, observedPlay, _quarterback.Model.ModelId,
+                _trainingSource, _defenseSeed, start.OffenseId, Match.Other(start.OffenseId).Definition.Id,
+                start.CallId, start.Series.Down, start.Series.Distance, start.Series.OwnYardLine,
+                contact.Reason.ToString(), LastResult.Gain, stats.Completion,
+                LastResult.Gain >= start.Series.Distance || contact.Reason == PlayEndReason.Touchdown, history.ToArray()));
+        }
         if (_observationSeconds > 0)
             observedOffense.OffenseStrategy.ObserveCompleted(observedPlay, _pressureSeconds / _observationSeconds, _tightSeconds / _observationSeconds);
         LastReplay = _recorder.FinalizeClip(contact.Reason switch

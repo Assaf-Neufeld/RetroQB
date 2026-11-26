@@ -8,39 +8,37 @@ public sealed record ReceiverRead(int Index, Vector2 Position, Vector2 Velocity,
 public sealed record DefenderRead(Vector2 Position, Vector2 Velocity, bool Engaged = false);
 public sealed record QuarterbackObservation(Vector2 Position, float LineOfScrimmage, bool AllowsThrow,
     IReadOnlyList<ReceiverRead> Reads, IReadOnlyList<Vector2> Defenders,
-    IReadOnlyList<DefenderRead>? Movement = null, float ThrowSpeed = Constants.BallMaxSpeed);
+    IReadOnlyList<DefenderRead>? Movement = null, float ThrowSpeed = Constants.BallMaxSpeed)
+{
+    public int Down { get; init; } = 1;
+    public float FirstDownLine { get; init; }
+}
 
 /// <summary>Observes public positions and its own read order only. Never receives defensive calls or user input.</summary>
 public sealed class QuarterbackAI(float readInterval = .25f)
 {
+    // Resolve embedded weights during setup, before the first live frame.
+    internal QuarterbackTransformer Model { get; set; } = QuarterbackTransformer.Shared;
+    internal List<QuarterbackReadLog>? DecisionHistory { get; set; }
+    internal double DecisionBudgetMilliseconds { get; set; } = 4;
     private float _elapsed, _nextRead = MathF.Max(.1f, readInterval);
     private int _read;
-    public void Reset() { _elapsed = 0; _read = 0; _nextRead = MathF.Max(.1f, readInterval); }
+    public void Reset() { _elapsed = 0; _read = 0; _nextRead = MathF.Max(.1f, readInterval); DecisionHistory?.Clear(); }
 
     public OffensiveIntent Decide(QuarterbackObservation view, float dt)
     {
         _elapsed += dt;
         if (!view.AllowsThrow) return new(Vector2.Zero);
-        float pressure = view.Movement == null ? view.Defenders.Count == 0 ? 100 : view.Defenders.Min(p => Vector2.Distance(p, view.Position))
-            : view.Movement.Where(d => !d.Engaged).Select(d => Math.Min(Vector2.Distance(d.Position, view.Position),
-                Vector2.Distance(d.Position + d.Velocity * .3f, view.Position))).DefaultIfEmpty(100).Min();
+        float pressure = PressureDistance(view);
         if (_elapsed > 4 && pressure < 6 && MathF.Abs(view.Position.X - Constants.FieldWidth / 2) > 9
             && view.Position.Y <= view.LineOfScrimmage)
             return new(Vector2.Zero, ThrowAway: true);
         if (view.Position.Y <= view.LineOfScrimmage + .1f && _elapsed >= _nextRead && view.Reads.Count > 0)
         {
             _nextRead = _elapsed + MathF.Max(.1f, readInterval);
-            var read = view.Reads[_read++ % view.Reads.Count];
-            if (read.Eligible && !read.Blocking && read.Developed && read.Position.Y >= view.LineOfScrimmage + read.MinimumDepth
-                && Open(view, read))
-                return new(Vector2.Zero, ReceiverIndex: read.Index);
-            // Under pressure, search the short outlet without waiting for another progression cycle.
-            if (pressure < 5)
-                foreach (var outlet in view.Reads.OrderBy(r => Vector2.DistanceSquared(r.Position, view.Position)))
-                    if (outlet.Eligible && !outlet.Blocking && outlet.Checkdown && outlet.Developed
-                        && outlet.Position.Y >= view.LineOfScrimmage + outlet.MinimumDepth
-                        && Open(view, outlet))
-                        return new(Vector2.Zero, ReceiverIndex: outlet.Index);
+            int read = _read++ % view.Reads.Count;
+            if (QuarterbackDecisionModel.ChooseTarget(view, read, pressure, _elapsed, Model, DecisionHistory, DecisionBudgetMilliseconds) is int target)
+                return new(Vector2.Zero, ReceiverIndex: target);
         }
         if (pressure < 4 || _elapsed > 4f || view.Position.Y > view.LineOfScrimmage || view.Reads.Count == 0 && _elapsed > 2.5f)
         {
@@ -65,39 +63,35 @@ public sealed class QuarterbackAI(float readInterval = .25f)
         return new(Vector2.Zero);
     }
 
-    public static bool IsOpen(Vector2 qb, ReceiverRead receiver, IReadOnlyList<Vector2> defenders)
+    private static float PressureDistance(QuarterbackObservation view)
     {
-        Vector2 target = receiver.Position + receiver.Velocity * .25f;
-        Vector2 lane = target - qb;
-        float length = lane.LengthSquared();
-        return defenders.All(p =>
+        float closestSquared = 100 * 100;
+        if (view.Movement is { } movement)
         {
-            float t = length < .01f ? 1 : Math.Clamp(Vector2.Dot(p - qb, lane) / length, 0, 1);
-            // Deep throws can arc over underneath defenders; nearby rushers still affect throw accuracy.
-            bool underneath = lane.Length() > 14 && t < .65f;
-            return Vector2.Distance(p, target) > 2.8f && (t < .12f || underneath || Vector2.Distance(p, qb + lane * t) > 2.2f);
-        });
+            for (int i = 0; i < movement.Count; i++)
+            {
+                var defender = movement[i];
+                if (defender.Engaged) continue;
+                var offset = defender.Position - view.Position;
+                closestSquared = MathF.Min(closestSquared, offset.LengthSquared());
+                closestSquared = MathF.Min(closestSquared, (offset + defender.Velocity * .3f).LengthSquared());
+            }
+        }
+        else
+        {
+            for (int i = 0; i < view.Defenders.Count; i++)
+                closestSquared = MathF.Min(closestSquared, Vector2.DistanceSquared(view.Position, view.Defenders[i]));
+        }
+        return MathF.Sqrt(closestSquared);
     }
 
-    private static bool Open(QuarterbackObservation view, ReceiverRead receiver)
-        => view.Movement == null ? IsOpen(view.Position, receiver, view.Defenders)
-            : IsOpen(view.Position, receiver, view.Movement, view.ThrowSpeed);
+    public static bool IsOpen(Vector2 qb, ReceiverRead receiver, IReadOnlyList<Vector2> defenders)
+        => QuarterbackDecisionModel.MeasureWindow(qb, receiver.Position + receiver.Velocity * .25f, defenders, null, 0) > 0;
 
     public static bool IsOpen(Vector2 qb, ReceiverRead receiver, IReadOnlyList<DefenderRead> defenders, float throwSpeed)
     {
-        float travel = Math.Clamp(Vector2.Distance(qb, receiver.Position) / MathF.Max(10, throwSpeed), .1f, .9f);
+        float travel = QuarterbackDecisionModel.FlightTime(qb, receiver.Position, throwSpeed);
         Vector2 target = receiver.Position + receiver.Velocity * MathF.Min(travel, .5f);
-        Vector2 lane = target - qb;
-        float length = lane.LengthSquared();
-        foreach (var defender in defenders)
-        {
-            float t = length < .01f ? 1 : Math.Clamp(Vector2.Dot(defender.Position - qb, lane) / length, 0, 1);
-            Vector2 catchPosition = defender.Position + defender.Velocity * MathF.Min(travel, .6f);
-            Vector2 crossing = defender.Position + defender.Velocity * MathF.Min(travel * t, .5f);
-            bool underneath = length > 14 * 14 && t < .65f;
-            if (Vector2.Distance(catchPosition, target) <= 3.4f
-                || t >= .12f && !underneath && Vector2.Distance(crossing, qb + lane * t) <= 2.6f) return false;
-        }
-        return true;
+        return QuarterbackDecisionModel.MeasureWindow(qb, target, [], defenders, travel) > 0;
     }
 }

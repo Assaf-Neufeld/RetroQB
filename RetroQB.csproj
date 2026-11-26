@@ -31,6 +31,7 @@
     <EmbeddedResource Include="RetroQB\Assets\new_helmet.png">
       <LogicalName>helmet_icon.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="RetroQB\Assets\Models\quarterback.fqbt" LogicalName="quarterback.fqbt" />
   </ItemGroup>
 
 </Project>

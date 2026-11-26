@@ -7,6 +7,7 @@ internal static class ScenarioLauncher
 {
     public static int Run(ScenarioLaunchOptions options)
     {
+        if (options.Definition.Name == "qb-training") return QuarterbackTrainingScenario.Run(options);
         if (options.Definition.Name == "offense-browser-preview") return PlaybookBrowserPreview.Run(options);
         if (options.Definition.Name == "offense-balance") return OffensiveBalanceVerification.Run(options);
         if (options.Definition.Name is "offense-passing-preview" or "offense-designed-preview") return OffensivePassingPreview.Run(options);

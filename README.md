@@ -26,6 +26,10 @@ Each game has four 90-second quarters and a 20-second play clock. Each team gets
 
 On offense, choose from ten situational pass calls and ten run calls drawn from the 109-call catalog. Route and blocking previews show the selected assignment, including run lanes, screen escorts, and moving QB paths. The CPU uses that catalog too. See the [playbook guide](docs/playbook-expansion.md).
 
+CPU quarterbacks use an embedded 95 KB transformer to weigh throwing versus waiting at each read. It was pretrained on the authored quarterback policy and fine-tuned on simulator outcome logs. It runs locally in C#. The [model guide](tools/decision-model/README.md) describes its scope, training data, and retraining commands.
+
+Normal games save local decision/outcome logs under `%LOCALAPPDATA%\RetroQB\training` for offline retraining. Disk writes use a bounded background queue. Each live quarterback read has a 4 ms cooperative inference budget and a lightweight fallback policy.
+
 On defense, choose one of ten coverage/pressure calls, including Cover 3 Match and Quarters Match. You start at MLB in base or dime personnel, or OLB1 in nickel. Close the playbook and press Right Shift before the snap to cycle through the lineup and set your starting defender for the rest of the game. If that slot is absent from the current package, you start at the default linebacker until the slot returns. During a play, Right Shift switches to the closest other defender to the ball. Control returns to your pre-snap choice at the whistle. Move and sprint to cover, contain, or pursue. The CPU snaps after its cadence, or Space signals that you are ready.
 
 Normal timed games now use the compiled defense engine. Man coverage assigns receivers by formation geometry; zones coordinate ownership and handoffs; match coverage follows observed releases. CPU calling considers down, distance, visible formation, game situation, team strengths, and bounded history from completed plays. Humans and the CPU execute the same defensive plans.
